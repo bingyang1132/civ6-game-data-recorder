@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Game Data Recorder 1.2.0: a UI script that records per-turn data, and one Civ6DllLoader GameCore plugin
+<!-- Game Data Recorder 1.2.1: a UI script that records per-turn data, and one Civ6DllLoader GameCore plugin
      (Binaries/Win64/Plugins/GameCore/GameDataRecorder.dll) that lets it write its own log file.
      The release package also carries the shell and the runtime of the official Civ6DllLoader 1.5.5 release, unchanged
      and with the loader author's permission (THIRD_PARTY_Civ6DllLoader.txt): while the loader is not installed,
@@ -7,7 +7,7 @@
      once and asks for a restart. The two loader files are not in the source tree of the mod.
      The viewer page 查看数据.html is a resource of the plugin, which writes it next to the log files.
      BLOG_UI below keeps this AffectsSavedGames=0 mod in the game's mods, so that the SQL runs. -->
-<Mod id="1d8b4ecd-5e21-41bf-b5f8-a4b3355ee97c" version="2">
+<Mod id="1d8b4ecd-5e21-41bf-b5f8-a4b3355ee97c" version="3">
   <Properties>
     <Name>LOC_BLOG_NAME</Name>
     <Description>LOC_BLOG_DESCRIPTION</Description>
@@ -25,12 +25,12 @@
       <zh_Hans_CN>对局数据记录</zh_Hans_CN>
     </Text>
     <Text id="LOC_BLOG_DESCRIPTION">
-      <en_US>Version 1.2.0. Records the human player's data every turn, in a file of its own for each game: Documents\My Games\Sid Meier's Civilization VI\GameDataLogs. Recorded: each city's six yields split into base, coefficients and total, great person points and recruit costs, active modifiers with their sources, techs, civics, boosts and events; one line per turn for each AI as a comparison. For developers and testers of large mods who tune balance with real games, and for players who want to follow their own games in charts. Changes nothing in the game. Works with or without Harmony in Diversity (HD). Requires Gathering Storm and Civ6DllLoader (included: the first game installs it and asks for one restart); if the file cannot be written, the data goes to Lua.log. To look at the data, open 查看数据.html in the same folder and drag the log file onto it: curves, yield breakdowns, coefficients and great people. Everything stays on this computer; nothing is uploaded.[NEWLINE][NEWLINE]Author: bingyang1132</en_US>
-      <zh_Hans_CN>版本 1.2.0。每回合记录人类玩家的数据，每局游戏写进一个文件：文档\My Games\Sid Meier's Civilization VI\GameDataLogs。记录内容：每座城六种产出的基础、系数和总产出，伟人点和招募价格，生效中的修正及来源，科技、市政、尤里卡和各种事件；AI 每回合只记一行作对照。给大型模组的开发者和测试者调平衡用；想追踪自己每局数据的玩家也可以用它看图表。不改动游戏内任何东西。装不装“和而不同”（HD）都能用。需要“风云变幻”和 Civ6DllLoader（已附带：第一次开局自动安装，提示重启一次）；文件写不了时改写进 Lua.log。想看数据，双击同一文件夹里的 查看数据.html，把记录文件拖进去：曲线、产出拆分、系数来源、伟人点都有。全部在本机处理，不会上传。[NEWLINE][NEWLINE]作者：bingyang1132</zh_Hans_CN>
+      <en_US>Version 1.2.1. Intended use: development and testing of large and standalone mods. Records and visualizes yields, coefficients, Great Person points and other live data of every turn, to support designers in balancing their mods.[NEWLINE][NEWLINE]Data folder: Documents\My Games\Sid Meier's Civilization VI\GameDataLogs. Double-click 查看数据.html (the viewer) and drag the file starting with GameData_ onto the page. Nothing is uploaded.[NEWLINE][NEWLINE]Requires Gathering Storm. Compatible with Harmony in Diversity (HD). Does not change game rules. Civ6DllLoader is included: it is installed the first time a game is entered and asks for one restart.</en_US>
+      <zh_Hans_CN>版本 1.2.1。适用场景：大型模组和独立模组的开发与测试。通过记录与可视化每回合的产出、系数、伟人点等实时数据，辅助设计者进行模组平衡性调整。[NEWLINE][NEWLINE]数据文件夹：文档\My Games\Sid Meier's Civilization VI\GameDataLogs。双击“查看数据.html”，将 GameData_ 开头的文件拖入网页。不会上传任何东西。[NEWLINE][NEWLINE]需要“风云变幻”。兼容和而不同（HD）。不修改游戏规则。自带 Civ6DllLoader 加载器，首次进入对局时自动安装，并提示重启一次。</zh_Hans_CN>
     </Text>
     <Text id="LOC_BLOG_TEASER">
-      <en_US>Records your game turn by turn and shows it as charts. Loader included.</en_US>
-      <zh_Hans_CN>把每回合的对局数据记下来，可以用网页看图表。自带加载器。</zh_Hans_CN>
+      <en_US>Records and visualizes the data of every turn for mod balancing. Loader included.</en_US>
+      <zh_Hans_CN>记录与可视化每回合的对局数据，用于模组平衡性调整。自带加载器。</zh_Hans_CN>
     </Text>
   </LocalizedText>
 

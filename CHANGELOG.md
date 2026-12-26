@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## 1.2.1（2026-12-26）
+
+- 重写游戏内模组说明和 README。功能和数据格式没有变化。
+
+---
+
+- In-game description and README rewritten. No changes to features or the data format.
+
 ## 1.2.0（2026-12-26）
 
 - 第一个公开版本。每回合记录人类玩家的对局数据，每局一个文件；用 `查看数据.html` 看图表和导出表格，也可以用 `parse_blog.py`。

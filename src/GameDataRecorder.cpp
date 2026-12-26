@@ -21,7 +21,7 @@
 #include <string>
 
 static const char* const kPlugin  = "GameDataRecorder";
-static const char* const kVersion = "1.2.0";
+static const char* const kVersion = "1.2.1";
 static const int    kLuaString   = 4;         // lua_type code of a string (Lua 5.1 and Havok Script)
 static const size_t kMaxName     = 64;
 static const size_t kMaxLine     = 16u << 20; // far above any real line

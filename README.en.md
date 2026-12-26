@@ -2,53 +2,55 @@
 
 [中文](README.md)
 
-A mod for Civilization VI: Gathering Storm: play as usual, it records the data of every turn in a file, and the included web page shows it as charts. Made for developers and testers of large mods who tune balance; players who want to follow and chart their own games can use it too. It changes nothing in the game. It works with or without Harmony in Diversity (HD).
+**Intended use**: development and testing of large and standalone mods.
 
-Version 1.2.0. Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3863901955>
+A mod for Civilization VI: Gathering Storm. It records and visualizes yields, coefficients, great person points and other live data of every turn, to support designers in balancing their mods. Data is written to a local file and shown as charts by the included offline page. It does not change game rules. Compatible with Harmony in Diversity (HD); HD is not required.
+
+Version 1.2.1. Steam Workshop: <https://steamcommunity.com/sharedfiles/filedetails/?id=3863901955>
 
 ## What it records
 
-Mainly the human player:
+Primarily for the human player:
 
 - for every city and each of the six yields (food, production, gold, science, culture, faith): base, coefficient and total, and every single source;
 - great person points: total, per turn and recruit cost per class, and the base points of each city;
 - active percentage bonuses, great person bonuses, eureka and inspiration strength, and the policy card, government, building, belief, governor and so on they come from;
 - the turn of technologies, civics, eurekas, inspirations, wonders, great people, new cities, projects, governments and eras;
-- the graphs of the end-of-game screen, exported completely at every load, so earlier turns are there even if the mod is added in the middle of a game.
+- the graphs of the end-of-game screen, exported completely at every load, which fills in earlier turns when the mod is enabled mid-game.
 
-Each AI gets one line of totals per turn as a comparison. With the Rome rework mod, city ranks, Roman laws and domestic trade routes are recorded as well. All numbers are calculated by the game itself or read from its database; the mod lists data and does not rate it.
+For each AI, only empire totals are recorded per turn, as a comparison. With the Rome rework mod, city ranks, Roman laws and domestic trade routes are recorded as well. All numbers are calculated by the game itself or read from its database; the mod lists data and does not rate it.
 
 ## Install
 
 1. Either:
    - subscribe on the Steam Workshop (link at the top of this page),
-   - or download `GameDataRecorder-1.2.0.zip` from [Releases](https://github.com/bingyang1132/civ6-game-data-recorder/releases) and extract the `GameDataRecorder` folder into the game's Mods folder (`Documents\My Games\Sid Meier's Civilization VI\Mods\`). The result must be `Mods\GameDataRecorder\GameDataRecorder.modinfo`.
+   - or download `GameDataRecorder-1.2.1.zip` from [Releases](https://github.com/bingyang1132/civ6-game-data-recorder/releases) and extract the `GameDataRecorder` folder into the game's Mods folder (`Documents\My Games\Sid Meier's Civilization VI\Mods\`). The result must be `Mods\GameDataRecorder\GameDataRecorder.modinfo`.
 2. Enable "Game Data Recorder" in Additional Content.
-3. Start or load a game. Without the Civ6DllLoader loader, the first game installs it and asks you to restart the game; restart once.
+3. Start or load a game. If the Civ6DllLoader loader is not installed, it is installed the first time a game is entered and asks for one restart.
 
-## Look at the data
+## Viewing the data
 
-Data and page are both in `Documents\My Games\Sid Meier's Civilization VI\GameDataLogs` (press Win + R and paste `shell:Personal\My Games\Sid Meier's Civilization VI\GameDataLogs`):
+Data files and the page are located in `Documents\My Games\Sid Meier's Civilization VI\GameDataLogs` (press Win + R and paste `shell:Personal\My Games\Sid Meier's Civilization VI\GameDataLogs`):
 
-- `GameData_<game seed>.log`: one file per game; playing the same game on several days continues the same file. It can be copied while the game runs.
-- `查看数据.html` ("view data"): double-click it and drag the file that starts with `GameData_` onto it. Use Edge or Chrome; it works offline and opens files on this computer only. Every page can export CSV; several games can be compared side by side. The page is in Chinese; the names of technologies, buildings and so on appear in the language the game ran in.
+- `GameData_<game seed>.log`: one file per game; later sessions of the same game continue the same file. It can be copied while the game runs.
+- `查看数据.html` (the viewer): double-click it and drag the file starting with `GameData_` onto the page. Supports Edge and Chrome, runs offline and reads files locally only. Every page can export CSV; several games can be compared side by side. The page is in Chinese; the names of technologies, buildings and so on appear in the language the game ran in.
 
-**Only want to read files from others?** You do not need the mod: download the zip from Releases, extract it and double-click `查看数据.html` in it.
+**Viewing data only**: the mod is not required. Download the zip from Releases, extract it and double-click `查看数据.html`.
 
-**To send data to developers who use it for balancing**, just send them the file that starts with `GameData_`.
+**Providing test data**: send the file starting with `GameData_` to the developers who use the data for balancing.
 
-If several people play the same save, their files have the same game seed and the page joins them into one game; tick "每个文件单独算一局" (count each file as its own game) to keep them apart. After reloading an older save, only the line played last is kept.
+Files from several people playing the same save share a game seed and are merged into one game by default; tick "每个文件单独算一局" (count each file as its own game) to keep them apart. After loading an older save, replayed turns use the latest version.
 
-## What is in the file, and what is not
+## Data file and privacy
 
 - Neither the mod nor the page uploads anything.
-- In the data file: game data, the seeds of game and map, the time of each start or load, city names (a renamed city has the name the player typed).
-- Not in it: Steam name, player name, Windows user name, computer name, folders. Script errors are written with file name and line number only.
-- `Lua.log` and `Civ6DllLoader_Loader.log`, which help to find problems, are logs of the game and the loader and **can contain your Windows user name** (as part of folder paths); look through them before you send them to anyone.
+- The data file contains: game data, the seeds of game and map, the time of each start or load, city names (including names entered by the player).
+- It does not contain: Steam name, player name, Windows user name, computer name, folders. Script errors are written with file name and line number only.
+- `Lua.log` and `Civ6DllLoader_Loader.log`, which help to find problems, are logs of the game and the loader and **can contain the Windows user name** as part of folder paths; check them before sharing.
 
 ## Command line (parse_blog.py)
 
-Writes the same CSV tables as the page, plus a summary `summary.md` (in Chinese). It only needs Python 3.12 or newer.
+Writes the same CSV tables as the page, plus a summary `summary.md` (in Chinese). Requires Python 3.12 or newer, no other dependencies.
 
 ```
 python parse_blog.py <file or folder> [more files or folders ...] [-o output folder] [--game game seed]
@@ -73,11 +75,11 @@ The tables hold type ids (such as `TECH_POTTERY`); look up their names in `names
 
 [FORMAT.md](FORMAT.md) lists every record and field for authors of other tools. The rule: **old files stay readable; later versions only add fields and record kinds, and existing fields keep their place and meaning.**
 
-## Where the numbers come from
+## Data definitions
 
-- When: at the moment End Turn is pressed.
-- City yields: from the game's yield tooltip (the one shown when hovering a yield in the city panel). Base = total minus what the percent lines add; coefficient = total ÷ base − 1. The game joins the percentages of policies, governments and so on into one line "modifiers"; the modifier list shows them one by one.
-- Modifier list: only the condition of the owner is checked, not the condition of what it applies to (for example "cities with a Campus"), so a listed modifier does not necessarily work in every city. The percentage a city really gets is in the city yields.
+- Time of recording: the state when Next Turn is pressed.
+- City yields: from the game's yield tooltip in the city panel. Base = total minus what the percent lines add; coefficient = total ÷ base − 1. The game joins the percentages of policies, governments and so on into one line "modifiers"; the modifier list shows them one by one.
+- Modifier list: only the condition of the owner is checked, not the condition of what it applies to (for example "cities with a Campus"), so a listed modifier does not necessarily work in every city. The percentage a city actually receives is shown in the city yields.
 - Great person points: total, per turn and recruit cost are the game's numbers. The game does not offer the points of a single city, so per city there are only the points that the database gives to buildings and districts, without specialists, projects and modifiers.
 - Real value of eurekas and inspirations: progress after minus progress before, only from samples that were not being researched and not completed at that moment.
 
@@ -85,9 +87,9 @@ The tables hold type ids (such as `TECH_POTTERY`); look up their names in `names
 
 - Requires Gathering Storm.
 - **Not guaranteed to be compatible with DLL mods that do not use Civ6DllLoader (mods that replace the whole GameCore); DLL mods that use Civ6DllLoader are compatible in principle. If you run into a bug, first check whether a DLL mod that does not use Civ6DllLoader is enabled.**
-- Saves do not depend on it; you can turn it on or off at any time. If the plugin is not loaded or the file cannot be written, the data goes to the game's `Lua.log` (emptied at every start of the game), which the page reads as well.
+- Saves do not depend on it; it can be enabled or disabled at any time. If the plugin is not loaded or the file cannot be written, the data goes to the game's `Lua.log` (emptied at every start of the game), which the page reads as well.
 
-Log: `%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VI\Logs\Civ6DllLoader_Loader.log`. When it works it has `[GameDataRecorder] 1.2.0 loaded` and `[GameDataRecorder] Open: writing to …`; after `Open FAILED` comes the reason. `Lua.log` in the same folder has `GameDataRecorder: loaded (BLOG v4)`.
+Log: `%LOCALAPPDATA%\Firaxis Games\Sid Meier's Civilization VI\Logs\Civ6DllLoader_Loader.log`. When it works it has `[GameDataRecorder] 1.2.1 loaded` and `[GameDataRecorder] Open: writing to …`; after `Open FAILED` comes the reason. `Lua.log` in the same folder has `GameDataRecorder: loaded (BLOG v4)`.
 
 ## Thanks
 

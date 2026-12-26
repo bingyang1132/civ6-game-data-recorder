@@ -96,7 +96,7 @@ int wmain(int argc, wchar_t** argv) {
     HookContext old = ctx; old.apiVersion = 99;
     Check(OnLoad(&old) == 0 && OnLoad(nullptr) == 0, "incompatible loader: refuses to load");
     // HookAPI_Resolve caches its table on first use, so a missing entry is tested on the table.
-    Check(OnLoad(&ctx) == 1 && g_uiFn != nullptr && Logged("1.2.0 loaded"), "loads and registers for the UI environments");
+    Check(OnLoad(&ctx) == 1 && g_uiFn != nullptr && Logged("1.2.1 loaded"), "loads and registers for the UI environments");
     auto keep = g_api->LuaType; g_api->LuaType = nullptr;
     Check(OnLoad(&ctx) == 0 && Logged("NOT active"), "a missing loader function: not active, says so");
     g_api->LuaType = keep;

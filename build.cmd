@@ -1,6 +1,6 @@
 @echo off
 rem ==========================================================================
-rem  Game Data Recorder / 对局数据记录 1.2.0
+rem  Game Data Recorder / 对局数据记录 1.2.1
 rem  Builds the plugin and assembles the mod folder.
 rem
 rem    build.cmd <SDK folder of the Civ6DllLoader 1.5.5 release>
