@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty context: it only gives GameDataRecorder.lua an in-game UI environment. Shows nothing. -->
+<Context Name="GameDataRecorder"/>

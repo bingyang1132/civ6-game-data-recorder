@@ -1,0 +1,4 @@
+// The data viewer, embedded byte for byte. viewer.html is a copy of viewer\查看数据.html that the build script makes in
+// its output folder (rc.exe is not given the Chinese name). The number is kViewerResource in GameDataRecorder.cpp.
+#pragma code_page(65001)
+101 RCDATA "viewer.html"

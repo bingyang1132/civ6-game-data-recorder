@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<!-- 对局数据记录 / Game Data Recorder: data viewer. One file, no libraries, no network (the policy below forbids it).
+     The first script is a port of parse_blog.py, which stays the reference: tests/test_viewer.py compares both. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>查看对局数据</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11,11,11,.12); --hover: rgba(11,11,11,.05); --faint: #b4b4b4; --warn: #f18a59;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,.14); --hover: rgba(255,255,255,.07); --faint: #5e5e5e; --warn: #f18a59;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+  --border: rgba(255,255,255,.14); --hover: rgba(255,255,255,.07); --faint: #5e5e5e; --warn: #f18a59;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.55 system-ui, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 20px 20px 60px; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 22px; margin: 0; flex: 1; }
+h2 { font-size: 17px; margin: 26px 0 4px; }
+h3 { font-size: 14px; margin: 0; font-weight: 600; }
+p { margin: 4px 0 10px; max-width: 60em; }
+.note { color: var(--ink2); font-size: 13.5px; }
+button, select, input { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 5px 11px; }
+button { cursor: pointer; }
+button:hover { background: var(--hover); }
+button:focus-visible, select:focus-visible, input:focus-visible, svg:focus-visible, tr:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+button.small { font-size: 12.5px; padding: 2px 8px; }
+input[type=checkbox] { width: 16px; height: 16px; vertical-align: -3px; margin: 0 6px 0 0; }
+input[type=number] { width: 6.5em; }
+#drop { margin-top: 14px; border: 2px dashed var(--axis); border-radius: 10px; background: var(--surface); padding: 34px 20px; text-align: center; }
+#drop.compact { padding: 10px 14px; text-align: left; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+#drop.compact .big, #drop.compact .steps { display: none; }
+#drop.over { border-color: var(--s1); background: var(--hover); }
+#drop .big { font-size: 19px; font-weight: 600; margin: 0 auto 10px; }
+#drop .steps, #drop p { margin-left: auto; margin-right: auto; }
+#drop.compact p { margin: 0; }
+#drop .primary { background: #2370cd; color: #fff; border-color: transparent; font-size: 16px; padding: 9px 22px; margin: 4px; }
+#drop.compact .primary { font-size: 14px; padding: 5px 12px; margin: 0; }
+.msgs { list-style: none; padding: 0; margin: 10px 0 0; }
+.msgs li { padding: 7px 12px; border-left: 3px solid var(--warn); background: var(--surface); margin-bottom: 5px; overflow-wrap: anywhere; }
+nav { display: flex; flex-wrap: wrap; gap: 2px; margin: 20px 0 0; border-bottom: 1px solid var(--axis); }
+nav button { border: 0; background: none; border-radius: 6px 6px 0 0; padding: 8px 14px; color: var(--ink2); }
+nav button[aria-selected=true] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--s1); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 14px 0; }
+.bar label { display: inline-flex; align-items: center; gap: 6px; }
+.seg { display: inline-flex; flex-wrap: wrap; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+.seg button[aria-pressed=true] { background: #2370cd; color: #fff; }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 9px 16px; min-width: 110px; }
+.tile b { display: block; font-size: 22px; font-weight: 600; line-height: 1.3; }
+.tile span { color: var(--ink2); font-size: 13px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr)); gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.card > .head { display: flex; align-items: baseline; gap: 8px; } .card > .head h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.card svg { display: block; width: 100%; touch-action: pan-y; }
+svg text { fill: var(--ink2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+svg text.end { fill: var(--ink); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12.5px; color: var(--ink2); margin-top: 5px; }
+.legend i, #tip i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: 3px; }
+#tip { position: fixed; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 7px 10px; font-size: 12.5px; z-index: 9; max-width: 340px; box-shadow: 0 3px 12px rgba(0,0,0,.18); }
+#tip div { display: flex; gap: 8px; justify-content: space-between; } #tip b { font-variant-numeric: tabular-nums; } #tip span { color: var(--ink2); overflow-wrap: anywhere; }
+.scroll { overflow: auto; max-height: 560px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.card .scroll { max-height: 230px; margin-top: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; overflow-wrap: anywhere; min-width: 3.2em; }
+th { position: sticky; top: 0; background: var(--surface); font-weight: 600; white-space: nowrap; box-shadow: 0 1px 0 var(--axis); z-index: 1; }
+th.sort { cursor: pointer; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.pick { cursor: pointer; } tr.pick:hover { background: var(--hover); } tr.on { background: var(--hover); box-shadow: inset 3px 0 0 var(--s1); }
+td.id, .id { color: var(--ink2); font-size: 12.5px; }
+tr.detail td { color: var(--ink2); } tr.detail td:first-child { padding-left: 34px; }
+tr.sum td { font-weight: 600; border-top: 1px solid var(--axis); }
+td .bar2 { height: 10px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 1px; margin-top: 5px; }
+td .bar2.p { background: var(--s2); } tr.detail .bar2 { opacity: .45; }
+.checks li { margin-bottom: 7px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>查看对局数据</h1><button id="theme" class="small">切换深浅色</button></header>
+  <section id="drop" aria-label="打开文件">
+    <p class="big">把记录文件拖到这里</p>
+    <p class="steps note">文件名以 GameData_ 开头，和这个网页在同一个文件夹里（文档\My Games\Sid Meier's Civilization VI\GameDataLogs）。可以一次拖多个文件；要打开整个文件夹，点“选择文件夹”。</p>
+    <button id="pick" class="primary">选择文件</button>
+    <button id="pickdir">选择文件夹</button>
+    <button id="clear" hidden>全部移除</button>
+    <p class="note">文件只在这台电脑上打开，不会上传。</p>
+    <input id="files" type="file" multiple hidden>
+    <input id="dir" type="file" webkitdirectory hidden>
+  </section>
+  <ul class="msgs" id="msgs" role="status"></ul>
+  <section id="games"></section>
+  <nav id="tabs" role="tablist" hidden></nav>
+  <section id="view"></section>
+</main>
+<div id="tip" hidden></div>
+<noscript><p style="padding:20px">这个网页需要 JavaScript。请换用 Edge 或 Chrome 打开。</p></noscript>
+
+<script>
+"use strict";
+// ===================================================================== data (port of parse_blog.py)
+const GDV = (() => {
+  const P_FIELDS = ["turn", "pid", "civ", "leader", "human", "science", "culture", "gold_net", "gold_balance",
+    "faith", "faith_balance", "production", "food", "tourism", "cities", "population",
+    "specialty_districts", "wonders", "techs", "civics", "researching", "progressing_civic",
+    "government", "government_tier", "era", "era_score", "dark_threshold", "golden_threshold",
+    "age", "dedications", "trade_routes", "trade_capacity"];
+  const C_FIELDS = ["turn", "pid", "city_id", "name", "capital", "population", "food", "production", "gold",
+    "science", "culture", "faith", "food_surplus", "specialty_districts", "districts", "wonders",
+    "producing_kind", "producing", "rome_rank", "in_domestic_routes", "route_pct"];
+  const ROME_FIELDS = ["turn", "pid", "municipia", "coloniae", "metropoles", "urbs", "capital_in_routes",
+    "metropolis_in_routes", "laws"];
+  const LOAD_FIELDS = ["turn", "version", "game_seed", "map_seed", "local_pid", "civ", "leader", "speed",
+    "map_size", "start_turn", "hd", "rome_mod", "majors", "session"];
+  const BOOST = ["item", "cost", "before", "after", "boost_amount", "completed_now", "was_current"];
+  const DONE = ["item", "cost", "boosted", "boost_amount", "canceled"];
+  const E_FIELDS = new Map(Object.entries({
+    TECH: DONE, CIVIC: DONE, TBOOST: BOOST, CBOOST: BOOST, WONDER: ["item", "city_id"], GP: ["class", "item"],
+    CITY: ["city_id", "x", "y", "city_count"], PROJECT: ["item", "city_id", "space_race"], GOV: ["item"], ERA: ["item", "previous"]}));
+  const EVENT_COLUMNS = ["turn", "kind", "pid", "item", "cost", "boosted", "boost_amount", "before", "after",
+    "completed_now", "was_current", "canceled", "city_id", "class", "x", "y", "city_count", "space_race", "previous"];
+  const YIELD_NAMES = ["food", "production", "gold", "science", "culture", "faith"];
+  const YIELDS = ["FOOD", "PRODUCTION", "GOLD", "SCIENCE", "CULTURE", "FAITH"];
+  const YIELD_COLUMNS = ["turn", "city_id", "city_name", "yield", "total", "base", "coefficient", "pct_total",
+    "flat_sum", "pct_detail", "flat_detail"];
+  const SOURCE_COLUMNS = ["turn", "city_id", "yield", "kind", "label", "value", "pct"];
+  const PLAYER_GPP_COLUMNS = ["turn", "pid", "class", "points_total", "points_per_turn", "recruit_cost", "candidate",
+    "city_base_sum", "per_turn_over_base", "turns_to_recruit"];
+  const MOD_COLUMNS = ["modifier", "source", "effect", "target", "amount", "owner", "city_id", "from_turn", "to_turn"];
+  const CURVE_COLUMNS = ["turn", "science", "culture", "science_plus_culture", "science_growth", "gold_net", "faith",
+    "production", "food", "cities", "population", "specialty_districts", "specialty_per_city", "wonders", "techs", "civics",
+    "capital_science_share", "capital_culture_share", "capital_production_share", "capital_gold_share", "capital_faith_share",
+    "capital_food_share", "capital_population", "wonder_production", "wonder_production_share", "government", "era", "age"]
+    .concat(...["science", "culture", "production", "gold", "faith", "food"].map(y => [y + "_city_base", y + "_coefficient"]));
+  const KNOWN_VERSIONS = ["1", "2", "3", "4"];
+  const SEP = "\u0000";
+  const K = (...a) => a.join(SEP);
+
+  // ---- numbers, the way Python does them
+  function num(s) {
+    if (s === null || s === undefined || s === "") return null;
+    const t = String(s).trim();
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t)) return null;
+    const v = Number(t);
+    return Number.isFinite(v) ? v : null;
+  }
+  // The halfway case is rounded to even, like Python; toFixed/toPrecision round it up. toFixed(60) is exact enough to see it.
+  function round(x, n) {
+    if (x === null || !Number.isFinite(x) || Math.abs(x) >= 1e15) return x;
+    let s = Math.abs(x).toFixed(n);
+    if (Number.isInteger(Math.abs(x) * 2 * 10 ** n) && /^50*$/.test(Math.abs(x).toFixed(60).split(".")[1].slice(n)) && /[13579]$/.test(s)) s = (Number(s) - 10 ** -n).toFixed(n);
+    return (x < 0 ? -1 : 1) * Number(s);
+  }
+  function g(v) {                      // Python's format(v, "g")
+    if (v === 0) return "0";
+    const e = Number(v.toExponential(5).split("e")[1]);
+    if (e < -4 || e >= 6) {
+      const [m, x] = v.toExponential(5).split("e");
+      return (m.includes(".") ? m.replace(/\.?0+$/, "") : m) + "e" + x[0] + x.slice(1).padStart(2, "0");
+    }
+    const s = round(v, 5 - e).toFixed(Math.max(0, 5 - e));
+    return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
+  }
+  function sum(list) {                 // Python 3.12+: integers first, then compensated summation
+    let f = 0, c = 0, float = false;
+    for (const x of list) {
+      if (!float && Number.isInteger(x)) { f += x; continue; }
+      float = true;
+      if (Number.isInteger(x)) { f += x; continue; }
+      const t = f + x;
+      c += Math.abs(f) >= Math.abs(x) ? (f - t) + x : (x - t) + f;
+      f = t;
+    }
+    return f + c;
+  }
+  const zip = (names, f) => { const o = {}; for (let i = 0; i < names.length && i < f.length; i++) o[names[i]] = f[i]; return o; };
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const by = (...fs) => (a, b) => { for (const f of fs) { const r = cmp(f(a), f(b)); if (r) return r; } return 0; };
+  const idNum = s => /^\d+$/.test(s) ? Number(s) : 0;
+  const isTurn = t => Number.isInteger(t) && Math.abs(t) < 1e6;
+
+  // ---- reading
+  // "D:\folder\...\File.lua" -> "File.lua": no folder of someone's computer gets from a log into the page or an export
+  const withoutFolders = t => t.includes("\\") || t.includes(":/") ? t.replace(/(^|[^A-Za-z])(?:[A-Za-z]:[\\/]|\\\\)[^,:;|]*[\\/]/g, "$1") : t;
+  /** file: {name, path, time, text} -> {name, path, time, records} */
+  function readFile(file) {
+    const records = [];
+    for (const line of file.text.split(/\r\n|\r|\n/)) {
+      const i = line.indexOf("BLOG,");
+      if (i >= 0) records.push(withoutFolders(line.slice(i + 5)).split(","));
+    }
+    return {name: file.name, path: file.path, time: file.time, records};
+  }
+  const sortFiles = files => files.slice().sort(by(f => f.time, f => f.path.toLowerCase()));
+
+  function segments(files, warnings) {
+    const segs = [], known = new Map(), conts = [];
+    for (const file of files) {
+      let cur = null;
+      for (const rec of file.records) {
+        if (rec[0] === "LOAD") {
+          const load = zip(LOAD_FIELDS, rec.slice(1));
+          cur = {load, file, records: []};
+          const key = K(load.turn, load.game_seed, load.session);
+          if (load.session && known.has(key)) known.get(key).push(cur);
+          else {
+            const copies = [cur];
+            segs.push(copies);
+            if (load.session) known.set(key, copies);
+          }
+        } else if (rec[0] === "CONT") {
+          const f = rec.slice(1).concat("", "", "").slice(0, 3);
+          cur = {load: {turn: f[0], game_seed: f[1], session: f[2]}, file, records: []};
+          conts.push([K(...f), cur]);
+        } else if (cur) cur.records.push(rec);
+      }
+    }
+    const out = segs.map(copies => copies.reduce((a, b) => b.records.length > a.records.length ? b : a));
+    const byKey = new Map(out.map(c => [K(c.load.turn, c.load.game_seed, c.load.session), c]));
+    const joined = new Set();
+    for (const [key, part] of conts.sort((a, b) => b[1].records.length - a[1].records.length)) {
+      if (joined.has(key)) continue;
+      joined.add(key);
+      if (byKey.has(key)) { const c = byKey.get(key); c.records = c.records.concat(part.records); }
+      else if (part.records.length) {
+        warnings.push(`${part.file.path}：这里只有后半段，前半段在 GameData_${part.load.game_seed}.log 里，请把那个文件也拖进来。`);
+        out.push(part);
+      }
+    }
+    if (out.length && out.every(c => Number.isInteger(num(c.load.session)))) out.sort(by(c => num(c.load.session)));
+    return out;
+  }
+
+  // ---- one game: only the timeline played last is kept (a LOAD at turn L drops everything with turn >= L)
+  class Timeline {
+    constructor() {
+      this.players = new Map(); this.cities = new Map(); this.rome = new Map(); this.events = []; this.replay = new Map();
+      this.replayNames = new Map(); this.yields = new Map(); this.cityGpp = new Map(); this.playerGpp = new Map();
+      this.mods = []; this.api = new Map(); this.ge = null; this.loads = []; this.bad = 0; this.files = []; this.names = new Map();
+    }
+    truncate(turn) {
+      for (const n of ["players", "cities", "rome", "replay", "yields", "cityGpp", "playerGpp"])
+        for (const [k, v] of this[n]) if (v.t >= turn) this[n].delete(k);
+      this.events = this.events.filter(e => e.turn < turn);
+      this.mods = this.mods.filter(m => m.turn < turn);
+    }
+    addSegment(seg) {
+      const L = num(seg.load.turn);
+      this.loads.push({...seg.load, file: seg.file.path});
+      if (!this.files.includes(seg.file.path)) this.files.push(seg.file.path);
+      if (L !== null) this.truncate(L);
+      const labels = new Map(), api = new Map();
+      for (const rec of seg.records) {
+        const kind = rec[0], f = rec.slice(1), t = num(f[0]);
+        const put = (map, key, v) => { if (isTurn(t)) map.set(key, v); else this.bad++; };
+        const need = n => { if (f.length >= n) return true; this.bad++; return false; };
+        if (kind === "P") { if (need(3)) put(this.players, K(t, num(f[1])), {t, pid: num(f[1]), row: zip(P_FIELDS, f)}); }
+        else if (kind === "C") { if (need(3)) put(this.cities, K(t, num(f[1]), f[2]), {t, pid: num(f[1]), cid: f[2], row: zip(C_FIELDS, f)}); }
+        else if (kind === "ROME") { if (need(3)) put(this.rome, K(t, num(f[1])), {t, pid: num(f[1]), row: zip(ROME_FIELDS, f)}); }
+        else if (kind === "E") {
+          if (!need(3)) continue;
+          if (!isTurn(t)) { this.bad++; continue; }
+          this.events.push(Object.assign({turn: t, kind: f[1], pid: num(f[2])}, zip(E_FIELDS.get(f[1]) || [], f.slice(3))));
+        } else if (kind === "NAME") { if (need(2) && f[1]) this.names.set(f[0], f[1]); }
+        else if (kind === "LBL") { if (need(2)) labels.set(f[0], [f[1], f[2] === "D"]); }
+        else if (kind === "Y") {
+          if (!need(4)) continue;
+          const entries = (f[4] || "").split(";").filter((_, i, a) => a.length > 1 || a[0] !== "").map(part => {
+            const [v, pc, lab] = part.split("|").concat("", "", "");
+            const [text, detail] = labels.get(lab) || ["#" + lab, false];
+            const e = {v: num(v), pct: num(pc), label: text, detail};
+            if (e.pct === null && /^(建造|towards )/.test(text)) { e.pct = e.v; e.v = null; }   // files of early versions hold these as values
+            return e;
+          });
+          fillPercentValues(num(f[3]), entries);
+          put(this.yields, K(t, f[1], f[2]), {t, turn: t, city_id: f[1], yield: f[2], total: num(f[3]), entries});
+        } else if (kind === "CG") {
+          if (!need(2)) continue;
+          const pts = new Map();
+          for (const part of (f[2] || "").split(";")) {
+            const i = part.indexOf("=");
+            if (i < 0) continue;
+            const k = part.slice(0, i);
+            pts.set(k.startsWith("GREAT_PERSON_CLASS_") ? k : "GREAT_PERSON_CLASS_" + k, num(part.slice(i + 1)));
+          }
+          put(this.cityGpp, K(t, f[1]), {t, cid: f[1], pts});
+        } else if (kind === "GPP") {
+          if (need(8)) put(this.playerGpp, K(t, num(f[1]), f[2]), {t, pid: num(f[1]), cls: f[2],
+            row: zip(["turn", "pid", "class", "points_total", "points_per_turn", "recruit_cost", "candidate", "city_base_sum"], f)});
+        } else if (kind === "MOD") {
+          if (!need(2)) continue;
+          if (!isTurn(t)) { this.bad++; continue; }
+          this.mods.push({...zip(["turn", "sign", "modifier", "source", "effect", "target", "amount", "owner"], f), turn: t});
+        } else if (kind === "GE") this.ge = f;
+        else if (kind === "API") {
+          if (f.length < 3) continue;
+          if (!api.has(f[0])) api.set(f[0], []);
+          api.get(f[0]).push(...f[2].split(";").filter(Boolean));
+        } else if (kind === "GDS") { if (need(4)) this.replayNames.set(f[2], f[3]); }
+        else if (kind === "G") {
+          if (!need(5)) continue;
+          const pid = num(f[2]), t0 = num(f[3]);
+          if (!isTurn(t0)) { this.bad++; continue; }
+          f[4].split(";").forEach((v, i) => { if (v !== "") this.replay.set(K(f[1], pid, t0 + i), {t: t0 + i, ds: f[1], pid, v: num(v)}); });
+        }
+      }
+      if (api.size) this.api = api;
+    }
+    finish() {
+      const unique = new Set(["TECH", "CIVIC", "TBOOST", "CBOOST", "WONDER"]), last = new Map();
+      const key = e => K(e.kind, e.pid, e.item);
+      this.events.forEach((e, i) => { if (unique.has(e.kind)) last.set(key(e), i); });
+      this.events = this.events.filter((e, i) => !unique.has(e.kind) || last.get(key(e)) === i)
+        .sort(by(e => e.turn, e => e.pid === null ? -1 : e.pid));
+      this.hp = null;
+      for (const l of this.loads) { const v = num(l.local_pid); if (v !== null && v >= 0) this.hp = v; }
+      this.load = this.loads[this.loads.length - 1] || {};
+      this.cityNames = new Map();
+      this.citiesByTurn = new Map();       // turn -> [city record], human player only
+      for (const c of this.cities.values()) {
+        this.cityNames.set(c.cid, c.row.name || "");
+        if (c.pid !== this.hp) continue;
+        if (!this.citiesByTurn.has(c.t)) this.citiesByTurn.set(c.t, []);
+        this.citiesByTurn.get(c.t).push(c);
+      }
+      this.yieldTurns = [...new Set([...this.yields.values()].map(y => y.t))].sort((a, b) => a - b);
+      this.coefs = new Map(this.yieldTurns.map(t => [t, this.empireCoefficients(t)]));
+      this.curve = this.hp === null ? [] : this.buildCurve();
+      this.intervals = modifierIntervals(this.mods);
+      this.playerTurns = [...new Set([...this.players.values()].map(p => p.t))].sort((a, b) => a - b);
+      return this;
+    }
+    /** Name of a type id in the language of the game, "" if the log has none (older versions). */
+    name(id) { return this.names.get(id) || ""; }
+    yieldOf(t, cid, y) { return this.yields.get(K(t, cid, y)); }
+    empireCoefficients(turn) {
+      const out = {};
+      for (const y of YIELDS) {
+        let tot = 0, base = 0, n = 0;
+        const labels = new Map();
+        for (const c of this.citiesByTurn.get(turn) || []) {
+          const rec = this.yieldOf(turn, c.cid, y);
+          if (!rec || rec.total === null) continue;
+          const r = yieldNumbers(rec);
+          n++; tot += r.total; base += r.base;
+          for (const e of rec.entries) if (e.pct !== null && e.v !== null) labels.set(e.label, (labels.get(e.label) || 0) + e.v);
+        }
+        if (n) out[y] = {total: tot, base, coef: base ? tot / base - 1 : null, labels: new Map([...labels].map(([k, v]) => [k, base ? v / base : null]))};
+      }
+      return out;
+    }
+    buildCurve() {
+      const curve = [];
+      let prev = null;
+      for (const {t, row: p} of [...this.players.values()].filter(p => p.pid === this.hp).sort(by(p => p.t))) {
+        const sci = num(p.science), cul = num(p.culture);
+        const cities = (this.citiesByTurn.get(t) || []).map(c => c.row);
+        const cap = cities.find(c => c.capital === "1");
+        const tot = {}, share = {};
+        for (const y of YIELD_NAMES) {
+          tot[y] = sum(cities.map(c => num(c[y]) || 0));
+          share[y] = cap && tot[y] && num(cap[y]) !== null ? num(cap[y]) / tot[y] : null;
+        }
+        const wonder = sum(cities.filter(c => c.producing_kind === "W").map(c => num(c.production) || 0));
+        const n = cities.length || num(p.cities), sd = num(p.specialty_districts);
+        const row = {
+          turn: t, science: sci, culture: cul, science_plus_culture: (sci || 0) + (cul || 0),
+          science_growth: sci && prev ? sci / prev - 1 : null, gold_net: num(p.gold_net), faith: num(p.faith),
+          production: num(p.production), food: num(p.food), cities: num(p.cities), population: num(p.population),
+          specialty_districts: sd, specialty_per_city: n && sd !== null ? sd / n : null, wonders: num(p.wonders),
+          techs: num(p.techs), civics: num(p.civics), capital_science_share: share.science, capital_culture_share: share.culture,
+          capital_production_share: share.production, capital_gold_share: share.gold, capital_faith_share: share.faith,
+          capital_food_share: share.food, capital_population: cap ? num(cap.population) : null, wonder_production: wonder,
+          wonder_production_share: tot.production ? wonder / tot.production : null, government: p.government, era: num(p.era), age: p.age};
+        const co = this.coefs.get(t) || {};
+        for (const y of YIELDS) {
+          const c = co[y], k = y.toLowerCase();
+          row[k + "_city_base"] = c ? round(c.base, 1) : null;
+          row[k + "_coefficient"] = c && c.coef !== null ? round(c.coef, 4) : null;
+        }
+        curve.push(row);
+        prev = sci;
+      }
+      return curve;
+    }
+    /** name -> [columns, rows]: the same tables as parse_blog.py */
+    tables() {
+      const rows = (m, ...keys) => [...m.values()].sort(by(...keys)).map(x => x.row);
+      const ys = [...this.yields.values()].sort(by(y => y.t, y => idNum(y.city_id), y => YIELDS.includes(y.yield) ? YIELDS.indexOf(y.yield) : 9));
+      const name = c => this.cityNames.get(c) || "";
+      return new Map(Object.entries({
+        "human_curve.csv": [this.curve.length ? CURVE_COLUMNS : ["turn"], this.curve],
+        "yields.csv": [YIELD_COLUMNS, ys.map(y => ({...yieldRow(y), city_name: name(y.city_id)}))],
+        "yield_sources.csv": [SOURCE_COLUMNS, ys.flatMap(y => y.entries.map(e => ({turn: y.t, city_id: y.city_id, yield: y.yield,
+          label: e.label, value: e.v, pct: e.pct, kind: e.pct !== null ? "pct" : e.detail ? "detail" : "flat"})))],
+        "modifiers.csv": [MOD_COLUMNS, this.intervals],
+        "player_gpp.csv": [PLAYER_GPP_COLUMNS, this.gppRows()],
+        "city_gpp.csv": [["turn", "city_id", "city_name", "class", "base_points"], [...this.cityGpp.values()].sort(by(c => c.t, c => c.cid))
+          .flatMap(c => [...c.pts].sort(by(x => x[0])).map(([k, v]) => ({turn: c.t, city_id: c.cid, city_name: name(c.cid), class: k, base_points: v})))],
+        "cities.csv": [C_FIELDS, rows(this.cities, c => c.t, c => c.pid, c => idNum(c.cid))],
+        "players.csv": [P_FIELDS, rows(this.players, p => p.t, p => p.pid)],
+        "events.csv": [EVENT_COLUMNS, this.events],
+        "names.csv": [["id", "name"], [...this.names].sort(by(x => x[0])).map(([id, name]) => ({id, name}))],
+        "rome.csv": [ROME_FIELDS, rows(this.rome, r => r.t, r => r.pid)],
+        "replay.csv": [["dataset", "display_name", "pid", "turn", "value"], [...this.replay.values()].sort(by(r => r.ds, r => r.pid, r => r.t))
+          .map(r => ({dataset: r.ds, display_name: this.replayNames.get(r.ds) || "", pid: r.pid, turn: r.t, value: r.v}))],
+      }));
+    }
+    gppRows() {
+      return [...this.playerGpp.values()].sort(by(g => g.t, g => g.pid, g => g.cls)).map(({row}) => {
+        const per = num(row.points_per_turn), base = num(row.city_base_sum), total = num(row.points_total), cost = num(row.recruit_cost);
+        return {...row, per_turn_over_base: per && base ? round(per / base, 3) : null,
+          turns_to_recruit: per && cost !== null && total !== null && cost > total ? Math.ceil((cost - total) / per) : null};
+      });
+    }
+    /** Yield rows whose sources do not add up to the base (same rule as parse_blog.py). */
+    mismatches() {
+      return [...this.yields.values()].map(yieldNumbers).filter(r => r.base && r.flat_sum !== null &&
+        Math.abs(r.flat_sum - r.base) > Math.max(0.6, 0.02 * Math.abs(r.base)));
+    }
+    boosts(boostKind, doneKind) {
+      const boosts = this.events.filter(e => e.kind === boostKind && e.pid === this.hp), clean = [];
+      for (const e of boosts) {
+        const amt = num(e.boost_amount), cost = num(e.cost);
+        if (amt && cost && amt > 0 && e.was_current !== "1" && e.completed_now !== "1") clean.push(amt / cost);
+      }
+      clean.sort((a, b) => a - b);
+      const m = clean.length >> 1;
+      return {count: boosts.length, done: this.events.filter(e => e.kind === doneKind && e.pid === this.hp).length, clean: clean.length,
+        median: clean.length ? (clean.length % 2 ? clean[m] : (clean[m - 1] + clean[m]) / 2) : null};
+    }
+  }
+
+  // Percent lines without an amount ("-15 towards districts"): same rule as fill_percent_values in parse_blog.py.
+  function fillPercentValues(total, entries) {
+    const open = entries.filter(e => e.v === null && e.pct !== null), p = sum(open.map(e => e.pct));
+    if (total === null || !p || p <= -100) return;
+    const base = (total - sum(entries.filter(e => e.v !== null && e.pct !== null).map(e => e.v))) / (1 + p / 100);
+    for (const e of open) e.v = round(base * e.pct / 100, 2);
+  }
+  function yieldParts(y) {
+    const total = y.total, ok = e => e.v !== null;
+    const pct = y.entries.filter(e => e.pct !== null), flats = y.entries.filter(e => e.pct === null && ok(e));
+    const flat = flats.filter(e => !e.detail), detail = flats.filter(e => e.detail);
+    const base = total !== null ? total - sum(pct.filter(ok).map(e => e.v)) : null;
+    return {pct, flat, detail, row: {turn: y.turn, city_id: y.city_id, yield: y.yield, total, base: round(base, 2),
+      coefficient: base ? round(total / base - 1, 4) : null, pct_total: sum(pct.map(e => e.pct)),
+      flat_sum: flat.length ? round(sum(flat.map(e => e.v)), 2) : null}};
+  }
+  const yieldNumbers = y => yieldParts(y).row;         // without the two text columns, which take time
+  function yieldRow(y) {
+    const {pct, flat, detail, row} = yieldParts(y);
+    return {...row,
+      pct_detail: pct.map(e => `${e.label}:${e.pct >= 0 ? "+" : ""}${g(e.pct)}%`).join("; "),
+      flat_detail: flat.map(e => `${e.label}:${g(e.v)}`).concat(detail.map(e => `（${e.label}:${g(e.v)}）`)).join("; ")};
+  }
+
+  function modifierIntervals(mods) {
+    let open = new Map(), reset = null;
+    const pending = new Map(), rows = [];
+    const flush = () => { for (const row of pending.values()) { row.to_turn = reset; rows.push(row); } pending.clear(); };
+    for (const m of mods) {
+      if (reset !== null && m.turn !== reset) { flush(); reset = null; }
+      const key = K(m.modifier, m.owner);
+      if (m.sign === "RESET") {
+        flush();
+        for (const [k, v] of open) pending.set(k, v);
+        open = new Map();
+        reset = m.turn;
+      } else if (m.sign === "+") {
+        if (pending.has(key)) { open.set(key, pending.get(key)); pending.delete(key); }
+        else if (!open.has(key)) {
+          const city = /City[:\s(]+(\d+)/.exec(m.owner || "");
+          open.set(key, {modifier: m.modifier, source: m.source, effect: m.effect, target: m.target, amount: m.amount, owner: m.owner,
+            city_id: city ? city[1] : "", from_turn: m.turn, to_turn: null});
+        }
+      } else if (m.sign === "-") {
+        const from = open.has(key) ? open : pending, row = from.get(key);
+        if (row) { from.delete(key); row.to_turn = m.turn; rows.push(row); }
+      }
+    }
+    flush();
+    rows.push(...open.values());
+    return rows.sort(by(r => r.from_turn || 0, r => r.modifier || ""));
+  }
+
+  /** files: from readFile. separate: every file on its own (the same save played by several people).
+   *  Returns {games, warnings}; the game of the last load is the last one. */
+  function build(files, separate) {
+    const warnings = [], games = new Map();
+    const groups = separate ? sortFiles(files).map(f => [f]) : [sortFiles(files)];
+    groups.forEach((group, gi) => {
+      for (const s of segments(group, warnings)) {
+        const key = K(separate ? gi : "", s.load.game_seed);
+        const tl = games.get(key) || new Timeline();
+        games.delete(key); games.set(key, tl);          // keeps the game played last at the end
+        tl.addSegment(s);
+      }
+    });
+    for (const tl of games.values()) tl.finish();
+    return {games: [...games.values()], warnings};
+  }
+
+  // ---- export
+  // Files come from other people: a text cell that Excel would run as a formula gets a leading apostrophe.
+  function csvCell(v) {
+    let s = v === null || v === undefined ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s) && s !== "-" && num(s) === null) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const csv = (columns, rows) => "\uFEFF" + [columns, ...rows.map(r => columns.map(c => r[c]))].map(r => r.map(csvCell).join(",") + "\r\n").join("");
+
+  const CRC = new Uint32Array(256).map((_, i) => { for (let k = 0; k < 8; k++) i = i & 1 ? 0xEDB88320 ^ (i >>> 1) : i >>> 1; return i; });
+  function zipFile(entries) {          // [[name, text]] -> Blob, stored without compression
+    const enc = new TextEncoder(), parts = [], central = [];
+    let offset = 0;
+    const rec = (sig, fields) => {
+      const d = new DataView(new ArrayBuffer(4 + fields.reduce((n, [s]) => n + s, 0)));
+      d.setUint32(0, sig, true);
+      let p = 4;
+      for (const [size, v] of fields) { size === 2 ? d.setUint16(p, v, true) : d.setUint32(p, v, true); p += size; }
+      return new Uint8Array(d.buffer);
+    };
+    const now = new Date(), time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
+    const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+    for (const [name, text] of entries) {
+      const n = enc.encode(name), data = enc.encode(text);
+      let c = 0xFFFFFFFF;
+      for (const b of data) c = CRC[(c ^ b) & 255] ^ (c >>> 8);
+      c = (c ^ 0xFFFFFFFF) >>> 0;
+      const common = [[2, 0x800], [2, 0], [2, time], [2, date], [4, c], [4, data.length], [4, data.length], [2, n.length], [2, 0]];
+      const head = rec(0x04034b50, [[2, 20], ...common]);
+      central.push(rec(0x02014b50, [[2, 20], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]), n);
+      parts.push(head, n, data);
+      offset += head.length + n.length + data.length;
+    }
+    const size = central.reduce((s, x) => s + x.length, 0);
+    return new Blob([...parts, ...central, rec(0x06054b50, [[2, 0], [2, 0], [2, entries.length], [2, entries.length], [4, size], [4, offset], [2, 0]])],
+      {type: "application/zip"});
+  }
+  return {num, round, g, readFile, build, yieldRow, yieldNumbers, csv, csvCell, zipFile, YIELDS, KNOWN_VERSIONS, K};
+})();
+</script>
+
+<script>
+"use strict";
+// ===================================================================== page
+// Everything that comes from a file is inserted as text (textContent / createTextNode), never as HTML.
+const $ = id => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else if (k === "value" || k === "checked") e[k] = v;
+    else if (k === "style") Object.assign(e.style, v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(9)) if (c !== null && c !== undefined && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+function s(tag, attrs, text) {
+  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) if (k === "color") e.style.stroke = v; else if (k === "fillc") e.style.fill = v; else e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const YIELD_ZH = {FOOD: "食物", PRODUCTION: "生产力", GOLD: "金币", SCIENCE: "科技", CULTURE: "文化", FAITH: "信仰"};
+const CLASS_ZH = {GENERAL: "大将军", ADMIRAL: "海军统帅", ENGINEER: "大工程师", MERCHANT: "大商人", PROPHET: "大预言家",
+  SCIENTIST: "大科学家", WRITER: "大作家", ARTIST: "大艺术家", MUSICIAN: "大音乐家"};
+const KIND_ZH = {TECH: "科技完成", CIVIC: "市政完成", TBOOST: "尤里卡", CBOOST: "鼓舞", WONDER: "奇观建成", GP: "获得伟人", CITY: "新城市",
+  PROJECT: "项目完成", GOV: "换政体", ERA: "进入时代"};
+const AGE_ZH = {NORMAL: "普通", GOLDEN: "黄金", DARK: "黑暗", HEROIC: "英雄"};
+const METRICS = {                       // columns of human_curve.csv: [name, format]
+  science: ["科技（每回合）", 1], culture: ["文化（每回合）", 1], gold_net: ["金币（每回合净收入）", 1], faith: ["信仰（每回合）", 1],
+  production: ["生产力（各城合计）", 1], food: ["食物（各城合计）", 1], cities: ["城市数", 0], population: ["人口", 0],
+  specialty_districts: ["专业化区域数", 0], wonders: ["奇观数", 0], techs: ["已有科技数", 0], civics: ["已有市政数", 0]};
+const MORE_METRICS = {
+  science_plus_culture: ["科技＋文化", 1], specialty_per_city: ["每城专业化区域", 2], science_growth: ["科技比上回合增长", "%"],
+  capital_population: ["首都人口", 0], capital_science_share: ["首都占科技的比例", "%"], capital_culture_share: ["首都占文化的比例", "%"],
+  capital_production_share: ["首都占生产力的比例", "%"], capital_gold_share: ["首都占金币的比例", "%"],
+  capital_faith_share: ["首都占信仰的比例", "%"], capital_food_share: ["首都占食物的比例", "%"],
+  wonder_production_share: ["造奇观的城市占生产力的比例", "%"]};
+for (const y of GDV.YIELDS) {
+  MORE_METRICS[y.toLowerCase() + "_city_base"] = [YIELD_ZH[y] + "基础（各城合计）", 1];
+  MORE_METRICS[y.toLowerCase() + "_coefficient"] = [YIELD_ZH[y] + "系数（各城合计）", "%"];
+}
+const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined;
+const EXPLAIN = "基础：各个来源直接给的数加起来。系数：在基础上再乘多少，例如 +15%。总产出：基础加上系数带来的部分，就是城市实际拿到的数。";
+
+const nf = new Map();
+function fmt(v, d = 1) {
+  if (v === null || v === undefined || v === "" || (typeof v === "number" && !Number.isFinite(v))) return "–";
+  if (typeof v !== "number") { const n = GDV.num(v); if (n === null) return String(v); v = n; }
+  if (d === "%") return fmt(v * 100, 1) + "%";
+  if (!nf.has(d)) nf.set(d, new Intl.NumberFormat("zh-CN", {maximumFractionDigits: d}));
+  return nf.get(d).format(v);
+}
+const signed = (v, d) => (v > 0 ? "+" : "") + fmt(v, d);
+const strip = (id, prefix) => id && id.startsWith(prefix) ? id.slice(prefix.length) : id || "";
+const civ = id => strip(id, "CIVILIZATION_");
+// Names come from the log (NAME lines, in the language of that game). Older logs have none: then the id is shown, without its prefix.
+const nameText = (g, id, prefix = "") => g.name(id) || strip(id, prefix);
+const nameNode = (g, id, prefix = "") => g.name(id) ? [g.name(id), " ", h("span", {class: "id"}, strip(id, prefix))] : strip(id, prefix);
+const className = (g, c) => { const k = strip(c, "GREAT_PERSON_CLASS_"); return g.name(c) || own(CLASS_ZH, k) || k; };
+const targetName = (g, v) => g.name(v) || own(YIELD_ZH, strip(v, "YIELD_")) || own(CLASS_ZH, strip(v, "GREAT_PERSON_CLASS_"));
+const sourceId = v => (v || "").slice((v || "").indexOf(":") + 1);         // "Policy:POLICY_X" -> POLICY_X
+const eventId = e => e.kind === "ERA" ? "ERA:" + e.item : e.item;
+const eventNode = (g, e) => e.kind === "CITY" ? g.cityNames.get(e.city_id) || "城市 " + e.city_id : e.kind === "ERA" ? g.name(eventId(e)) || e.item
+  : e.kind === "GP" && !g.name(e.item) ? strip(e.item, "GREAT_PERSON_INDIVIDUAL_") : nameNode(g, e.item);
+const T = t => t === null || t === undefined ? "–" : "T" + t;
+
+const state = {files: [], messages: [], games: [], game: null, tab: "overview", separate: false, ai: false, turn: null, city: null, yield: "SCIENCE",
+  gppTurn: null, mod: {text: "", target: "", scope: "", live: true}, ev: {kind: "", who: "me"}, metric: "science", compare: null, reach: ["science", ""], replay: null};
+
+// ------------------------------------------------------------------- charts
+const tip = $("tip");
+function showTip(x, y, title, rows) {
+  tip.replaceChildren(h("strong", null, title), ...rows.slice(0, 24).map(r => h("div", null,
+    h("span", null, r.color && h("i", {style: {background: r.color}}), r.name), h("b", null, r.value))), rows.length > 24 && h("span", null, `还有 ${rows.length - 24} 项`) || "");
+  tip.hidden = false;
+  const w = tip.offsetWidth, hh = tip.offsetHeight;
+  tip.style.left = Math.max(4, x + 16 + w > innerWidth ? x - w - 12 : x + 16) + "px";
+  tip.style.top = Math.max(4, Math.min(y + 12, innerHeight - hh - 6)) + "px";
+}
+const hideTip = () => { tip.hidden = true; };
+
+function ticks(lo, hi, n) {
+  const raw = (hi - lo) / n || 1, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p, out = [];
+  for (let i = Math.floor(lo / step + 1e-9); ; i++) { out.push(i * step); if (i * step >= hi - step * 1e-9) break; }
+  return out;
+}
+const observer = new ResizeObserver(list => { for (const e of list) if (e.target.redraw && Math.abs(e.contentRect.width - e.target.drawn) > 1) e.target.redraw(e.contentRect.width); });
+
+/** series: [{name, color, faint, points: [[turn, value|null]]}]; one y axis; gaps in the turns break the line */
+function lineChart({title, note, series, digits = 1, height = 190}) {
+  series = series.map(x => ({...x, points: x.points.filter(p => p[1] !== null && p[1] !== undefined && Number.isFinite(p[1]))})).filter(x => x.points.length);
+  const box = h("div"), body = h("div", {class: "card"});
+  const toggle = h("button", {class: "small", "aria-pressed": "false"}, "看数字");
+  body.append(h("div", {class: "head"}, h("h3", null, title), series.length > 0 && toggle), note ? h("div", {class: "note"}, note) : "", box);
+  if (!series.length) { box.append(h("p", {class: "note"}, "没有这项数据。")); return body; }
+  const xs = [...new Set(series.flatMap(x => x.points.map(p => p[0])))].sort((a, b) => a - b);
+  const at = series.map(x => new Map(x.points));
+  let y0 = 0, y1 = 0;
+  for (const x of series) for (const p of x.points) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  if (y1 === y0) y1 = y0 + 1;
+  const yt = ticks(y0, y1, 4); y0 = yt[0]; y1 = yt[yt.length - 1];
+  const decimals = digits === "%" ? "%" : Math.min(3, Math.max(0, -Math.floor(Math.log10(yt[1] - yt[0]) + 1e-9)));
+  const main = series.filter(x => !x.faint);
+
+  const svg = s("svg", {height, tabindex: 0, role: "img", "aria-label": `${title}，左右方向键看每回合的数`});
+  let X, hair, idx = xs.length - 1;
+  function draw(width) {
+    box.drawn = width;
+    svg.replaceChildren();
+    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    const left = 14 + 7 * Math.max(...yt.map(v => fmt(v, decimals).length)), right = main.length === 1 ? 52 : 14, top = 10, bottom = height - 22;
+    X = t => xs.length < 2 ? (left + width - right) / 2 : left + (t - xs[0]) / (xs[xs.length - 1] - xs[0]) * (width - left - right);
+    const Y = v => bottom - (v - y0) / (y1 - y0) * (bottom - top);
+    for (const v of yt) {
+      svg.append(s("line", {x1: left, x2: width - right, y1: Y(v), y2: Y(v), color: v === 0 ? "var(--axis)" : "var(--grid)"}),
+        s("text", {x: left - 6, y: Y(v) + 4, "text-anchor": "end"}, fmt(v, decimals)));
+    }
+    const span = xs[xs.length - 1] - xs[0], xt = xs.length < 2 ? xs : ticks(xs[0], xs[xs.length - 1], Math.max(2, Math.min(8, width / 70))).filter(t => Number.isInteger(t) && t >= xs[0] && t <= xs[xs.length - 1]);
+    for (const t of xt.length ? xt : [xs[0], xs[xs.length - 1]]) svg.append(s("text", {x: X(t), y: height - 6, "text-anchor": "middle"}, "T" + t));
+    for (const x of [...series.filter(q => q.faint), ...main]) {
+      let d = "", prev = null;
+      const pts = x.points, lone = [];
+      pts.forEach((p, i) => {
+        const joined = prev !== null && p[0] - prev === 1;
+        d += `${joined ? "L" : "M"}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`;
+        if (!joined && !(pts[i + 1] && pts[i + 1][0] - p[0] === 1)) lone.push(p);
+        prev = p[0];
+      });
+      svg.append(s("path", {d, fill: "none", "stroke-width": x.faint ? 1.25 : 2, "stroke-linejoin": "round", "stroke-linecap": "round", color: x.color}));
+      for (const p of lone) svg.append(s("circle", {cx: X(p[0]), cy: Y(p[1]), r: x.faint ? 2 : 4, fillc: x.color, color: "var(--surface)", "stroke-width": x.faint ? 0 : 2}));
+      if (!x.faint && main.length === 1) {
+        const p = pts[pts.length - 1];
+        svg.append(s("circle", {cx: X(p[0]), cy: Y(p[1]), r: 4, fillc: x.color, color: "var(--surface)", "stroke-width": 2}),
+          s("text", {x: X(p[0]) + 8, y: Y(p[1]) + 4, class: "end"}, fmt(p[1], digits)));
+      }
+    }
+    hair = s("line", {y1: top, y2: bottom, color: "var(--ink2)", visibility: "hidden"});
+    svg.append(hair, s("rect", {x: 0, y: 0, width, height, fill: "transparent"}));
+  }
+  function point(i, px, py) {
+    idx = Math.max(0, Math.min(xs.length - 1, i));
+    const t = xs[idx], r = svg.getBoundingClientRect();
+    hair.setAttribute("x1", X(t)); hair.setAttribute("x2", X(t)); hair.setAttribute("visibility", "visible");
+    const rows = series.map((x, k) => ({name: x.name, color: x.color, v: at[k].get(t), faint: x.faint})).filter(x => x.v !== undefined)
+      .sort((a, b) => (a.faint ? 1 : 0) - (b.faint ? 1 : 0) || b.v - a.v).map(x => ({...x, value: fmt(x.v, digits)}));
+    showTip(px === undefined ? r.left + X(t) : px, py === undefined ? r.top + 20 : py, "T" + t, rows);
+  }
+  const leave = () => { hideTip(); if (hair) hair.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("pointermove", e => {
+    const x = e.clientX - svg.getBoundingClientRect().left;
+    let best = 0;
+    for (let i = 1; i < xs.length; i++) if (Math.abs(X(xs[i]) - x) < Math.abs(X(xs[best]) - x)) best = i;
+    point(best, e.clientX, e.clientY);
+  });
+  svg.addEventListener("pointerleave", leave);
+  svg.addEventListener("blur", leave);
+  svg.addEventListener("focus", () => { if (svg.matches(":focus-visible")) point(idx); });
+  svg.addEventListener("keydown", e => { const d = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (d) { e.preventDefault(); point(idx + d); } });
+  box.redraw = draw;
+  draw(380);
+  const legend = series.length > 1 && h("div", {class: "legend"}, main.map(x => h("span", null, h("i", {style: {background: x.color}}), x.name)),
+    series.length > main.length && h("span", null, h("i", {style: {background: "var(--faint)"}}), "其他文明（移到图上看名字）"));
+  box.append(svg, legend || "");
+  observer.observe(box);
+  let numbers = null;
+  toggle.addEventListener("click", () => {
+    const on = !numbers;
+    toggle.textContent = on ? "看图" : "看数字"; toggle.setAttribute("aria-pressed", on);
+    svg.style.display = on ? "none" : "";
+    if (on) box.append(numbers = table([{label: "回合", get: r => r, f: T}, ...series.map((x, k) => ({label: x.name, n: true, get: r => at[k].get(r), f: v => fmt(v, digits)}))], xs.slice().reverse()));
+    else { numbers.remove(); numbers = null; }
+  });
+  return body;
+}
+
+/** cols: [{label, get(row), f(value)->text|Node, n: numeric, cls}] ; click a head to sort; long tables are shown in parts */
+function table(cols, rows, {pick, on, rowClass, sort = true, empty = "没有数据。"} = {}) {
+  if (!rows.length) return h("p", {class: "note"}, empty);
+  let shown = 200, order = null, dir = 1;
+  const tbody = h("tbody"), more = h("button", {class: "small", style: {marginTop: "6px"}});
+  const cell = (c, r) => { const v = c.get(r); return c.f ? c.f(v, r) : v; };
+  function fill() {
+    let list = rows;
+    if (order) list = rows.slice().sort((a, b) => {
+      const x = order.get(a), y = order.get(b), nx = GDV.num(x), ny = GDV.num(y);
+      if (nx !== null && ny !== null) return dir * (nx - ny);
+      if (nx !== null || ny !== null) return nx !== null ? -1 : 1;
+      return dir * String(x ?? "").localeCompare(String(y ?? ""), "zh");
+    });
+    tbody.replaceChildren(...list.slice(0, shown).map(r => h("tr", {class: [pick && "pick", on && on(r) && "on", rowClass && rowClass(r)].filter(Boolean).join(" ") || null,
+      tabindex: pick ? 0 : null, onclick: pick && (() => pick(r)), onkeydown: pick && (e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(r); } })},
+      cols.map(c => h("td", {class: c.n ? "n" : c.cls}, cell(c, r))))));
+    more.hidden = shown >= rows.length;
+    more.textContent = `再显示一些（共 ${rows.length} 行，已显示 ${Math.min(shown, rows.length)} 行）`;
+  }
+  more.addEventListener("click", () => { shown += 1000; fill(); });
+  const head = h("tr", null, cols.map(c => h("th", {class: [c.n && "n", sort && "sort"].filter(Boolean).join(" ") || null, title: sort ? "点击排序" : null,
+    onclick: sort && (() => { dir = order === c ? -dir : c.n ? -1 : 1; order = c; fill(); })}, c.label)));
+  fill();
+  return h("div", null, h("div", {class: "scroll"}, h("table", null, h("thead", null, head), tbody)), more);
+}
+
+// ------------------------------------------------------------------- export
+function save(name, content) {
+  const url = URL.createObjectURL(content instanceof Blob ? content : new Blob([content], {type: "text/csv;charset=utf-8"}));
+  const a = h("a", {href: url, download: name});
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+const safeName = x => String(x || "").replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40);
+const gameTag = g => `${safeName(civ(g.load.civ))}_${safeName(g.load.game_seed)}`;
+const tablesOf = g => g.exported || (g.exported = g.tables());
+/** list: [[file name, what it is, filter]] */
+const exportBar = (g, list) => h("div", {class: "bar"}, h("span", {class: "note"}, "导出表格（Excel 能直接打开）："),
+  list.map(([file, label, filter]) => h("button", {class: "small", onclick: () => {
+    const [cols, rows] = tablesOf(g).get(file);
+    save(`${gameTag(g)}_${file}`, GDV.csv(cols, filter ? rows.filter(filter) : rows));
+  }}, label)));
+const exportAll = g => save(`${gameTag(g)}_全部表格.zip`, GDV.zipFile([...tablesOf(g)].map(([n, [c, r]]) => [n, GDV.csv(c, r)])));
+
+// ------------------------------------------------------------------- views
+const select = (value, options, change) => h("select", {onchange: e => change(e.target.value)},
+  options.map(([v, label]) => h("option", {value: v, selected: String(v) === String(value)}, label)));
+function turnPicker(turns, value, change) {
+  const set = v => { const t = turns.reduce((a, b) => Math.abs(b - v) < Math.abs(a - v) ? b : a); if (t !== value) change(t); };
+  const i = turns.indexOf(value);
+  return h("span", {class: "bar", style: {margin: 0, gap: "6px"}}, "回合",
+    h("button", {class: "small", onclick: () => i > 0 && change(turns[i - 1]), "aria-label": "上一回合"}, "◀"),
+    h("input", {type: "number", value, min: turns[0], max: turns[turns.length - 1], "aria-label": "回合", onchange: e => set(Number(e.target.value))}),
+    h("button", {class: "small", onclick: () => i < turns.length - 1 && change(turns[i + 1]), "aria-label": "下一回合"}, "▶"),
+    turns.length > 1 && h("input", {type: "range", min: 0, max: turns.length - 1, value: i, "aria-label": "拖动选择回合", onchange: e => change(turns[Number(e.target.value)])}));
+}
+const last = a => a[a.length - 1];
+const playerName = (g, pid) => { for (const p of g.players.values()) if (p.pid === pid) return nameText(g, p.row.civ, "CIVILIZATION_"); return "玩家 " + pid; };
+const playerSeries = (g, key) => {
+  const m = new Map();
+  for (const p of [...g.players.values()].sort((a, b) => a.t - b.t)) { if (!m.has(p.pid)) m.set(p.pid, []); m.get(p.pid).push([p.t, GDV.num(p.row[key])]); }
+  return m;
+};
+
+const VIEWS = {
+  overview(g) {
+    const c = last(g.curve), out = [];
+    if (!c) out.push(h("p", null, "这个文件里没有人类玩家的回合记录（可能是观战局，或者还没有点过“下一回合”）。"));
+    else out.push(h("div", {class: "tiles"}, [["最新回合", "T" + c.turn], ["城市", fmt(c.cities)], ["人口", fmt(c.population)], ["科技", fmt(c.science)],
+      ["文化", fmt(c.culture)], ["金币净收入", fmt(c.gold_net)], ["信仰", fmt(c.faith)], ["生产力", fmt(c.production)], ["奇观", fmt(c.wonders)]]
+      .map(([k, v]) => h("div", {class: "tile"}, h("b", null, v), h("span", null, k)))));
+    out.push(h("div", {class: "bar"}, h("label", null, h("input", {type: "checkbox", checked: state.ai, onchange: e => { state.ai = e.target.checked; render(); }}), "同时显示其他文明（灰线，只作对照）")));
+    out.push(h("p", {class: "note"}, "记的是每回合点“下一回合”时的数。线断开的地方是没有记录的回合。"));
+    out.push(h("div", {class: "grid"}, Object.entries(METRICS).map(([key, [title, d]]) => {
+      const series = c ? [{name: nameText(g, g.load.civ, "CIVILIZATION_") || "我", color: "var(--s1)", points: g.curve.map(r => [r.turn, r[key]])}] : [];
+      if (state.ai || !c) for (const [pid, points] of playerSeries(g, key)) if (pid !== g.hp) series.push({name: playerName(g, pid), color: "var(--faint)", faint: true, points});
+      return lineChart({title, series, digits: d});
+    })));
+    if (g.replay.size) {
+      const sets = [...new Set([...g.replay.values()].map(r => r.ds))].sort();
+      if (!sets.includes(state.replay)) state.replay = sets.includes("REPLAYDATASET_SCIENCEPERTURN") ? "REPLAYDATASET_SCIENCEPERTURN" : sets[0];
+      const m = new Map();
+      for (const r of [...g.replay.values()].filter(r => r.ds === state.replay).sort((a, b) => a.t - b.t)) { if (!m.has(r.pid)) m.set(r.pid, []); m.get(r.pid).push([r.t, r.v]); }
+      out.push(h("h2", null, "游戏自带的结算曲线"), h("p", {class: "note"}, "这是游戏结束画面里的那些折线，从第 1 回合就有，所以中途才装上模组也看得到前面的回合。"),
+        h("div", {class: "bar"}, select(state.replay, sets.map(d => [d, g.replayNames.get(d) || d]), v => { state.replay = v; render(); }), h("span", {class: "id"}, state.replay)),
+        lineChart({title: g.replayNames.get(state.replay) || state.replay, height: 260, series: [...m].filter(([pid]) => pid === g.hp || state.ai || g.hp === null)
+          .map(([pid, points]) => pid === g.hp ? {name: nameText(g, g.load.civ, "CIVILIZATION_") || "我", color: "var(--s1)", points} : {name: playerName(g, pid), color: "var(--faint)", faint: true, points})}));
+    }
+    out.push(exportBar(g, [["human_curve.csv", "我的每回合总数"], ["players.csv", "所有文明每回合"], ["cities.csv", "每座城每回合"], ["replay.csv", "结算曲线"]]));
+    return out;
+  },
+
+  yields(g) {
+    if (!g.yieldTurns.length) return [h("p", null, "没有城市产出的记录。")];
+    if (!g.yieldTurns.includes(state.turn)) state.turn = last(g.yieldTurns);
+    const t = state.turn, y = state.yield, cities = [...new Map([...g.yields.values()].map(r => [r.city_id, g.cityNames.get(r.city_id) || ""]))].sort((a, b) => a[0] - b[0]);
+    if (state.city !== "" && !cities.some(c => c[0] === state.city)) state.city = "";
+    const city = state.city, set = o => { Object.assign(state, o); render(); };
+    const out = [h("p", {class: "note"}, EXPLAIN), h("div", {class: "bar"}, turnPicker(g.yieldTurns, t, v => set({turn: v})),
+      h("span", {class: "seg", role: "group", "aria-label": "产出"}, GDV.YIELDS.map(k => h("button", {"aria-pressed": String(k === y), onclick: () => set({yield: k})}, YIELD_ZH[k]))),
+      h("label", null, "城市", select(city, [["", "全部城市合计"], ...cities.map(([id, n]) => [id, `${n || "（没有名字）"}（${id}）`])], v => set({city: v}))))];
+
+    // all cities at this turn
+    const rows = cities.map(([id, n]) => ({id, n, y: g.yieldOf(t, id, y)})).filter(r => r.y).map(r => ({...r, ...GDV.yieldRow(r.y)}));
+    const total = (g.coefs.get(t) || {})[y];
+    out.push(h("h2", null, `T${t} 各城的${YIELD_ZH[y]}`), h("p", {class: "note"}, "点一行看那座城的明细。"),
+      table([{label: "城市", get: r => r.n, f: (v, r) => [v || "（没有名字）", " ", h("span", {class: "id"}, r.id)]}, {label: "基础", n: true, get: r => r.base, f: v => fmt(v, 2)},
+        {label: "系数", n: true, get: r => r.coefficient, f: v => v === null ? "–" : signed(v, "%")}, {label: "总产出", n: true, get: r => r.total, f: v => fmt(v, 2)},
+        {label: "各项百分比", get: r => r.pct_detail}], rows, {pick: r => set({city: r.id === city ? "" : r.id}), on: r => r.id === city, empty: "这一回合没有这项产出。"}),
+      total ? h("p", null, `全部城市合计：基础 ${fmt(total.base, 1)}，系数 ${total.coef === null ? "–" : signed(total.coef, "%")}，总产出 ${fmt(total.total, 1)}。不含城市以外的来源。`) : "");
+
+    // breakdown
+    const rec = city !== "" ? g.yieldOf(t, city, y) : null;
+    const cityName = city === "" ? "全部城市" : g.cityNames.get(city) || city;
+    if (rec) {
+      const r = GDV.yieldRow(rec), flat = rec.entries.filter(e => e.pct === null), pct = rec.entries.filter(e => e.pct !== null);
+      const max = Math.max(1e-9, ...rec.entries.map(e => Math.abs(e.v || 0)));
+      const bar = (e, cls) => h("div", {class: "bar2" + cls, style: {width: Math.abs(e.v || 0) / max * 100 + "%"}});
+      const lines = [...flat.map(e => ({a: e.label, b: fmt(e.v, 2), c: bar(e, ""), cls: e.detail ? "detail" : ""})),
+        {a: "基础", b: fmt(r.base, 2), c: r.flat_sum !== null && Math.abs(r.flat_sum - r.base) > 0.6 ? `上面各项加起来是 ${fmt(r.flat_sum, 2)}` : "", cls: "sum"},
+        ...pct.map(e => ({a: `${e.label}（${signed(e.pct, 2)}%）`, b: signed(e.v, 2), c: bar(e, " p"), cls: ""})),
+        {a: "总产出", b: fmt(r.total, 2), c: r.coefficient === null ? "" : `系数 ${signed(r.coefficient, "%")}`, cls: "sum"}];
+      out.push(h("h2", null, `${cityName} T${t} 的${YIELD_ZH[y]}是怎么来的`),
+        h("p", {class: "note"}, "和游戏里城市面板悬停产出时看到的一样。缩进的灰字是上一行里面的明细，不重复相加。游戏把政策、政体等百分比合成一行“修正值”，分别是什么看“系数来源”。游戏显示时会取整，所以可能差一点点。"),
+        table([{label: "来源", get: l => l.a}, {label: "数值", n: true, get: l => l.b}, {label: "", get: l => l.c}], lines, {rowClass: l => l.cls, sort: false}));
+    }
+    // over the turns
+    const pts = f => g.yieldTurns.map(q => {
+      if (city === "") { const c = (g.coefs.get(q) || {})[y]; return [q, c ? f(c.total, c.base, c.coef) : null]; }
+      const v = g.yieldOf(q, city, y); if (!v) return [q, null];
+      const r = GDV.yieldNumbers(v); return [q, f(r.total, r.base, r.coefficient)];
+    });
+    out.push(h("h2", null, `${cityName}的${YIELD_ZH[y]}变化`), h("div", {class: "grid"},
+      lineChart({title: "总产出和基础", series: [{name: "总产出", color: "var(--s1)", points: pts(a => a)}, {name: "基础", color: "var(--s2)", points: pts((a, b) => b)}]}),
+      lineChart({title: "系数（总产出比基础多百分之几）", digits: "%", series: [{name: "系数", color: "var(--s1)", points: pts((a, b, c) => c)}]})));
+    out.push(exportBar(g, [["yields.csv", "基础、系数、总产出"], ["yield_sources.csv", "每一项来源"], ["yields.csv", `只要 T${t} 的${YIELD_ZH[y]}`, r => r.turn === t && r.yield === y]]));
+    return out;
+  },
+
+  modifiers(g) {
+    const f = state.mod, set = o => { Object.assign(f, o); render(); };
+    const words = f.text.toLowerCase().split(/\s+/).filter(Boolean);
+    const test = r => (!f.live || r.to_turn === null) && (!f.target || r.target === f.target) && (!f.scope || (f.scope === "city") === !!r.city_id) &&
+      words.every(w => [r.modifier, r.source, g.name(sourceId(r.source)), r.effect, r.target, targetName(g, r.target), r.owner, g.cityNames.get(r.city_id)].some(x => (x || "").toLowerCase().includes(w)));
+    const targets = [...new Set(g.intervals.map(r => r.target || ""))].filter(Boolean).sort();
+    const rows = g.intervals.filter(test);
+    const search = h("input", {type: "search", value: f.text, placeholder: "搜来源、修正名、城市", style: {width: "16em"}, id: "modsearch"});
+    search.addEventListener("change", () => set({text: search.value}));
+    return [h("p", {class: "note"}, "影响你的百分比加成、伟人点加成、尤里卡和鼓舞强度，来自游戏的修正列表。来源查不到时是空的，看修正名。“全国”表示挂在玩家身上。有些修正还有别的条件（例如只对有学院的城市有效），所以不一定每座城都吃到；每座城实际的百分比看“城市产出”。"),
+      h("div", {class: "bar"}, search, h("label", null, "对象", select(f.target, [["", "全部"], ...targets.map(x => [x, targetName(g, x) ? `${targetName(g, x)}（${x}）` : x])], v => set({target: v}))),
+        h("label", null, "范围", select(f.scope, [["", "全部"], ["empire", "全国"], ["city", "某座城市"]], v => set({scope: v}))),
+        h("label", null, h("input", {type: "checkbox", checked: f.live, onchange: e => set({live: e.target.checked})}), "只看现在还生效的")),
+      h("p", null, `${rows.length} 条`),
+      table([{label: "来源", get: r => g.name(sourceId(r.source)) || r.source, f: (v, r) => g.name(sourceId(r.source)) ? [v, " ", h("span", {class: "id"}, sourceId(r.source))] : v}, {label: "数值", n: true, get: r => r.amount}, {label: "对象", get: r => r.target, f: v => { const n = targetName(g, v); return n ? [n, " ", h("span", {class: "id"}, v)] : v || ""; }},
+        {label: "范围", get: r => r.city_id, f: v => v ? [g.cityNames.get(v) || "城市", " ", h("span", {class: "id"}, v)] : "全国"},
+        {label: "开始", n: true, get: r => r.from_turn, f: T}, {label: "结束", n: true, get: r => r.to_turn, f: v => v === null ? "还在" : T(v)},
+        {label: "修正名", get: r => r.modifier, cls: "id"}, {label: "效果", get: r => r.effect, cls: "id"}], rows, {empty: "没有符合的修正。"}),
+      h("p", {class: "note"}, "开始回合：第一次记录到它的回合，模组装上之前就有的修正会从第一次记录算起。"),
+      exportBar(g, [["modifiers.csv", "上面筛选出的修正", test], ["modifiers.csv", "全部修正"]])];
+  },
+
+  gpp(g) {
+    const recs = g.gppRows().filter(r => GDV.num(r.pid) === g.hp);
+    if (!recs.length) return [h("p", null, "没有伟人点的记录。")];
+    const turns = [...new Set(recs.map(r => GDV.num(r.turn)))].sort((a, b) => a - b);
+    if (!turns.includes(state.gppTurn)) state.gppTurn = last(turns);
+    const t = state.gppTurn, classes = [...new Set(recs.map(r => r.class))];
+    const nameCell = c => [className(g, c), " ", h("span", {class: "id"}, strip(c, "GREAT_PERSON_CLASS_"))];
+    const cg = [...g.cityGpp.values()].filter(c => c.t === t && [...c.pts.values()].some(v => v)), used = classes.filter(c => cg.some(x => x.pts.get(c)));
+    return [h("p", {class: "note"}, "累计、每回合、招募价格都是游戏自己算好的。城市基础：各城的建筑和区域在数据库里写的点数加起来，不含专家、项目和加成。每回合 ÷ 城市基础：其余来源和加成合起来的倍数。"),
+      h("div", {class: "bar"}, turnPicker(turns, t, v => { state.gppTurn = v; render(); })),
+      table([{label: "类别", get: r => r.class, f: nameCell}, {label: "累计", n: true, get: r => r.points_total, f: v => fmt(v)}, {label: "每回合", n: true, get: r => r.points_per_turn, f: v => fmt(v)},
+        {label: "招募价格", n: true, get: r => r.recruit_cost, f: v => fmt(v)}, {label: "还需回合", n: true, get: r => r.turns_to_recruit, f: v => fmt(v)}, {label: "城市基础", n: true, get: r => r.city_base_sum, f: v => fmt(v)},
+        {label: "每回合 ÷ 城市基础", n: true, get: r => r.per_turn_over_base, f: v => fmt(v, 2)}, {label: "当前候选", get: r => nameText(g, r.candidate, "GREAT_PERSON_INDIVIDUAL_"), f: (v, r) => nameNode(g, r.candidate, "GREAT_PERSON_INDIVIDUAL_")}], recs.filter(r => GDV.num(r.turn) === t)),
+      h("h2", null, "每回合伟人点的变化"), h("div", {class: "grid"}, classes.map(c => lineChart({title: `${className(g, c)}（${strip(c, "GREAT_PERSON_CLASS_")}）`, height: 150,
+        series: [{name: "每回合", color: "var(--s1)", points: recs.filter(r => r.class === c).map(r => [GDV.num(r.turn), GDV.num(r.points_per_turn)])}]}))),
+      h("h2", null, `T${t} 各城的基础伟人点`), table([{label: "城市", get: r => g.cityNames.get(r.cid) || "", f: (v, r) => [v || "（没有名字）", " ", h("span", {class: "id"}, r.cid)]},
+        ...used.map(c => ({label: className(g, c), n: true, get: r => r.pts.get(c), f: v => fmt(v)}))], cg, {empty: "这一回合还没有城市提供伟人点。"}),
+      exportBar(g, [["player_gpp.csv", "每类伟人每回合"], ["city_gpp.csv", "各城基础伟人点"]])];
+  },
+
+  events(g) {
+    const mine = g.events.filter(e => e.pid === g.hp), key = [];
+    let gov = null, era = null;
+    for (const r of g.curve) {
+      if (r.government && r.government !== gov) key.push([r.turn, "政体", nameNode(g, r.government)]);
+      gov = r.government;
+      if (r.era !== null && r.era !== era) key.push([r.turn, "世界时代", `${g.name("ERA:" + r.era) || `第 ${r.era} 个（从 0 数起）`}${own(AGE_ZH, r.age) ? "，" + AGE_ZH[r.age] + "时代" : ""}`]);
+      era = r.era;
+    }
+    for (const e of mine) if (["WONDER", "GP", "CITY"].includes(e.kind) || (e.kind === "PROJECT" && e.space_race === "1"))
+      key.push([e.turn, own(KIND_ZH, e.kind), e.kind === "CITY" ? `${g.cityNames.get(e.city_id) || "城市 " + e.city_id}（第 ${e.city_count} 座）` : eventNode(g, e)]);
+    key.sort((a, b) => a[0] - b[0]);
+    const all = {...METRICS, ...MORE_METRICS}, [m, limit] = state.reach, want = GDV.num(limit);
+    const hit = want === null ? null : g.curve.find(r => r[m] !== null && r[m] >= (all[m][1] === "%" ? want / 100 : want));
+    const f = state.ev, test = e => (!f.kind || e.kind === f.kind) && (f.who === "all" || (e.pid === g.hp) === (f.who === "me"));
+    const rows = g.events.filter(test), boosts = [["尤里卡（科技）", g.boosts("TBOOST", "TECH")], ["鼓舞（市政）", g.boosts("CBOOST", "CIVIC")]];
+    return [h("h2", null, "关键回合"), h("div", {class: "bar"}, select(m, Object.entries(all).map(([k, [n]]) => [k, n]), v => { state.reach[0] = v; render(); }), "第一次达到",
+        h("input", {type: "number", step: "any", value: limit, "aria-label": "数值", onchange: e => { state.reach[1] = e.target.value; render(); }}), all[m][1] === "%" ? "%" : "",
+        h("b", null, want === null ? "（填一个数）" : hit ? "T" + hit.turn : "记录里还没达到")),
+      table([{label: "回合", get: r => r[0], f: T}, {label: "事情", get: r => r[1]}, {label: "内容", get: r => r[2] instanceof Array ? r[2][0] : r[2], f: (v, r) => r[2]}], key, {empty: "还没有。"}),
+      h("h2", null, "尤里卡和鼓舞实际给了多少"), h("p", {class: "note"}, "实测比例：触发后涨的进度 ÷ 总成本，取中位数。只用干净的样本：触发时没有正在研究它，也没有当场完成。"),
+      table([{label: "", get: r => r[0]}, {label: "触发次数", n: true, get: r => r[1].count}, {label: "完成数", n: true, get: r => r[1].done}, {label: "干净样本", n: true, get: r => r[1].clean}, {label: "实测比例", n: true, get: r => r[1].median, f: v => fmt(v, "%")}], boosts, {sort: false}),
+      h("h2", null, "全部事件"), h("div", {class: "bar"}, h("label", null, "种类", select(f.kind, [["", "全部"], ...[...new Set(g.events.map(e => e.kind))].map(k => [k, own(KIND_ZH, k) || k])], v => { f.kind = v; render(); })),
+        h("label", null, "谁", select(f.who, [["me", "我"], ["ai", "其他文明"], ["all", "所有人"]], v => { f.who = v; render(); }))),
+      table([{label: "回合", get: e => e.turn, f: T}, {label: "种类", get: e => own(KIND_ZH, e.kind) || e.kind}, {label: "谁", get: e => e.pid === g.hp ? "我" : playerName(g, e.pid)},
+        {label: "内容", get: e => [].concat(eventNode(g, e))[0], f: (v, e) => eventNode(g, e)}, {label: "成本", n: true, get: e => e.cost, f: v => v === undefined ? "" : fmt(v)},
+        {label: "尤里卡/鼓舞给的进度", n: true, get: e => e.boost_amount, f: v => v === undefined || v === "" ? "" : fmt(v)}], rows, {empty: "没有符合的事件。"}),
+      exportBar(g, [["events.csv", "上面筛选出的事件", test], ["events.csv", "全部事件"]])];
+  },
+
+  rome(g) {
+    const pids = [...new Set([...g.rome.values()].map(r => r.pid))].sort((a, b) => a - b), out = [h("p", {class: "note"}, "只有装了罗马共同体模组才有这一页。")];
+    for (const pid of pids) {
+      const rows = [...g.rome.values()].filter(r => r.pid === pid).sort((a, b) => a.t - b.t), laws = new Map();
+      const pts = k => rows.map(r => [r.t, GDV.num(r.row[k])]);
+      for (const r of rows) for (const x of (r.row.laws || "").split(";").filter(Boolean)) laws.set(x.split("@")[0], x);
+      out.push(h("h2", null, `${playerName(g, pid)}${pid === g.hp ? "（我）" : ""}`), h("div", {class: "grid"},
+        lineChart({title: "各等级的城市数", digits: 0, series: [["自治市", "municipia"], ["特许市", "coloniae"], ["都会", "metropoles"], ["罗马城", "urbs"]].map(([name, k], i) => ({name, color: `var(--s${i + 1})`, points: pts(k)}))}),
+        lineChart({title: "国内商路", digits: 0, series: [{name: "进罗马的", color: "var(--s1)", points: pts("capital_in_routes")}, {name: "进都会以上城市的", color: "var(--s2)", points: pts("metropolis_in_routes")}]})),
+        h("h3", {style: {marginTop: "14px"}}, "罗马法"), table([{label: "第几阶", get: r => r.split(":")[0]}, {label: "法律", get: r => nameText(g, sourceId(r).split("@")[0]), f: (v, r) => nameNode(g, sourceId(r).split("@")[0])}, {label: "颁布回合", n: true, get: r => r.split("@")[1], f: v => v ? "T" + v : "–"}], [...laws.values()].sort(), {empty: "还没有颁布。"}));
+    }
+    out.push(exportBar(g, [["rome.csv", "罗马数据"]]));
+    return out;
+  },
+
+  compare() {
+    const all = {...METRICS, ...MORE_METRICS};
+    if (!state.compare || state.compare.some(g => !state.games.includes(g))) state.compare = state.games.slice(-8);
+    const chosen = state.compare, [title, d] = all[state.metric];
+    // a colour belongs to a game's place in the list, so ticking another one never repaints it
+    const color = g => `var(--s${state.games.indexOf(g) % 8 + 1})`;
+    const slot = g => state.games.indexOf(g) % 8;
+    const toggle = (g, on) => { state.compare = on ? [...chosen.filter(x => slot(x) !== slot(g)), g] : chosen.filter(x => x !== g); render(); };
+    const label = g => `${nameText(g, g.load.civ, "CIVILIZATION_") || "？"} · 种子 ${g.load.game_seed} · ${g.files.join("，")}`;
+    return [h("p", {class: "note"}, "同一项数据，几局放在一起看，按回合对齐。最多同时 8 局。"),
+      h("div", {class: "bar"}, h("label", null, "看哪一项", select(state.metric, Object.entries(all).map(([k, [n]]) => [k, n]), v => { state.metric = v; render(); }))),
+      h("div", null, state.games.map(g => h("div", null, h("label", null, h("input", {type: "checkbox", checked: chosen.includes(g), onchange: e => toggle(g, e.target.checked)}), label(g))))),
+      h("div", {style: {marginTop: "12px"}}, lineChart({title, digits: d, height: 320, series: state.games.filter(g => chosen.includes(g)).map(g => ({name: label(g), color: color(g), points: g.curve.map(r => [r.turn, r[state.metric]])}))})),
+      h("div", {class: "bar"}, h("button", {class: "small", onclick: () => save(`多局对比_${state.metric}.csv`, GDV.csv(["game_seed", "civ", "files", "turn", state.metric],
+        state.games.filter(g => chosen.includes(g)).flatMap(g => g.curve.map(r => ({game_seed: g.load.game_seed, civ: g.load.civ, files: g.files.join(" "), turn: r.turn, [state.metric]: r[state.metric]})))))}, "导出这张对比表"))];
+  },
+
+  checks(g) {
+    const ok = [], bad = [], c = last(g.curve);
+    const mine = k => g.events.filter(e => e.kind === k && e.pid === g.hp).length;
+    if (c) {
+      const missing = [];
+      for (let t = g.curve[0].turn, i = 0; t <= c.turn; t++) { if (g.curve[i].turn === t) i++; else missing.push(t); }
+      const runs = [];
+      for (const t of missing) { const r = last(runs); if (r && r[1] === t - 1) r[1] = t; else runs.push([t, t]); }
+      if (missing.length) bad.push(`有记录的回合是 T${g.curve[0].turn} 到 T${c.turn}，中间缺 ${missing.length} 回合：${runs.map(([a, b]) => a === b ? "T" + a : `T${a}–T${b}`).join("，")}。那几回合模组没有运行，图上会断开。`);
+      else ok.push(`T${g.curve[0].turn} 到 T${c.turn} 每回合都有记录，没有缺。`);
+      for (const [name, have, ev] of [["科技", c.techs, mine("TECH")], ["市政", c.civics, mine("CIVIC")]]) if (have !== null)
+        have === ev ? ok.push(`${name}：完成的数量和记到的事件一致（${ev} 个）。`)
+          : bad.push(`${name}：T${c.turn} 已经有 ${have} 个，但只记到 ${ev} 次完成。开局赠送的、装模组之前完成的、读档那一回合完成的不会有记录。`);
+    }
+    if (g.yields.size) {
+      const m = g.mismatches();
+      if (m.length) bad.push(`${m.length} 条城市产出，各来源加起来和基础差得比较多（超过 2%）。旧版本记的文件会这样；新版本还出现，请把文件发给模组作者。例：T${m[0].turn} 城市 ${m[0].city_id} ${own(YIELD_ZH, m[0].yield) || m[0].yield}，基础 ${m[0].base}，加起来 ${m[0].flat_sum}。`);
+      else ok.push("城市产出：各来源加起来和基础对得上。");
+    }
+    if (g.ge && g.ge.length >= 3) ok.push(`游戏里一共有 ${g.ge[1]} 条修正，其中 ${g.ge[2]} 条是这里关心的系数类（T${g.ge[0]} 读档时，所有玩家合计）。`);
+    else if (g.ge) bad.push("读不到游戏的修正列表，所以“系数来源”是空的。");
+    if (!g.replay.size) bad.push("没有读到游戏自带的结算曲线。");
+    if (g.bad) bad.push(`有 ${g.bad} 行读不懂，已跳过。文件可能没有复制完整，或者被改过。`);
+    const versions = [...new Set(g.loads.map(l => l.version).filter(v => v && !GDV.KNOWN_VERSIONS.includes(v)))];
+    if (versions.length) bad.push(`文件的格式版本（${versions.join("，")}）比这个网页新，有些数可能不对。请用新版模组里的网页。`);
+    return [bad.length ? h("div", null, h("h2", null, "要留意的"), h("ul", {class: "checks"}, bad.map(x => h("li", null, x)))) : "",
+      h("h2", null, "没问题的"), h("ul", {class: "checks"}, ok.map(x => h("li", null, x))),
+      h("h2", null, `读档记录（${g.loads.length} 次）`), h("p", {class: "note"}, "读了旧档重玩时，只保留最后玩的那条线，之前多玩的回合不算。"),
+      table([{label: "次序", get: r => r.i}, {label: "从哪一回合开始", get: r => r.turn, f: T}, {label: "时间", get: r => GDV.num(r.session), f: v => v ? new Date(v * 1000).toLocaleString("zh-CN") : "–"},
+        {label: "格式版本", n: true, get: r => r.version}, {label: "文件", get: r => r.file}], g.loads.map((l, i) => ({...l, i: i + 1})))];
+  },
+};
+const TAB_NAMES = {overview: "总览", yields: "城市产出", modifiers: "系数来源", gpp: "伟人点", events: "事件", rome: "罗马", compare: "多局对比", checks: "数据检查"};
+
+// ------------------------------------------------------------------- page frame
+function render() {
+  hideTip(); observer.disconnect();
+  const g = state.game, any = state.files.length > 0, scroll = window.scrollY;
+  const inner = document.activeElement && document.activeElement.id;
+  $("drop").classList.toggle("compact", any);
+  $("clear").hidden = !any;
+  $("msgs").replaceChildren(...state.messages.map(m => h("li", null, m)));
+  const many = state.games.some(x => x.files.length > 1);
+  $("games").replaceChildren(...(state.games.length ? [h("h2", null, "对局"),
+    table([{label: "文明", get: x => nameText(x, x.load.civ, "CIVILIZATION_"), f: (v, x) => v ? nameNode(x, x.load.civ, "CIVILIZATION_") : "？"}, {label: "领袖", get: x => nameText(x, x.load.leader, "LEADER_"), f: (v, x) => v ? nameNode(x, x.load.leader, "LEADER_") : "？"},
+      {label: "有记录的回合", get: x => x.curve.length ? `T${x.curve[0].turn}–T${last(x.curve).turn}` : "没有"}, {label: "速度", get: x => nameText(x, x.load.speed, "GAMESPEED_"), f: (v, x) => v ? nameNode(x, x.load.speed, "GAMESPEED_") : "？"},
+      {label: "地图", get: x => nameText(x, x.load.map_size, "MAPSIZE_"), f: (v, x) => v ? nameNode(x, x.load.map_size, "MAPSIZE_") : "？"}, {label: "和而不同（HD）", get: x => x.load.hd === "1" ? "是" : x.load.hd === "0" ? "否" : "？"},
+      {label: "游戏种子", n: true, get: x => x.load.game_seed}, {label: "文件", get: x => x.files.join("，")}], state.games.slice().reverse(),
+      {pick: x => { state.game = x; state.turn = state.gppTurn = state.replay = null; state.city = capital(x); render(); }, on: x => x === g, sort: false}),
+    h("div", {class: "bar"}, h("button", {onclick: () => exportAll(g)}, "导出这一局的全部表格"),
+      (many || state.separate) && h("label", null, h("input", {type: "checkbox", checked: state.separate, onchange: e => { state.separate = e.target.checked; rebuild(); }}),
+        "每个文件单独算一局（几个人玩同一个存档时勾上，不然会接成一局）"))] : []));
+  const tabs = Object.keys(TAB_NAMES).filter(k => g && (k !== "rome" || g.rome.size) && (k !== "compare" || state.games.length > 1));
+  if (g && !tabs.includes(state.tab)) state.tab = "overview";
+  $("tabs").hidden = !g;
+  $("tabs").replaceChildren(...tabs.map(k => h("button", {role: "tab", "aria-selected": String(k === state.tab), onclick: () => { state.tab = k; render(); }}, TAB_NAMES[k])));
+  let view = [];
+  if (g) try { view = VIEWS[state.tab](g); }
+  catch (e) { console.error(e); view = [h("p", null, "这一页显示不出来，文件里可能有不完整的内容。其他页还可以看。"), h("p", {class: "id"}, String(e && e.message))]; }
+  $("view").replaceChildren(...view.flat().filter(Boolean));
+  if (inner && $(inner) && document.activeElement !== $(inner)) $(inner).focus();
+  window.scrollTo(0, scroll);
+}
+function capital(g) {
+  const t = last(g.yieldTurns), c = (g.citiesByTurn.get(t) || []).find(x => x.row.capital === "1");
+  return c ? c.cid : "";
+}
+function rebuild(extra = []) {
+  let r;
+  try { r = GDV.build(state.files, state.separate); }
+  catch (e) { console.error(e); r = {games: [], warnings: ["这些文件读不出来，可能已经损坏：" + (e && e.message)]}; }
+  state.games = r.games; state.messages = [...extra, ...r.warnings]; state.compare = null;
+  state.game = last(r.games) || null;
+  state.turn = state.gppTurn = null;
+  if (state.game) state.city = capital(state.game);
+  render();
+}
+const MAX_SIZE = 200 * 1024 * 1024;
+/** list: [{file, loose}] ; loose = found inside a folder, so other files are skipped silently */
+async function add(list) {
+  if (!list.length) return;
+  const messages = [];
+  let found = 0;
+  state.messages = ["正在读取……"]; render();
+  await new Promise(r => setTimeout(r, 20));
+  for (const {file, loose} of list) {
+    const path = file.name;           // only the file name is shown and exported, never the folders it came from
+    if (loose && !/\.log$/i.test(file.name)) continue;
+    if (state.files.some(f => f.name === file.name && f.time === file.lastModified && f.size === file.size)) { found++; continue; }
+    if (file.size > MAX_SIZE) { messages.push(`${path}：文件太大（超过 200 MB），不像是对局数据，没有打开。`); continue; }
+    let r;
+    try { r = GDV.readFile({name: file.name, path, time: file.lastModified, text: new TextDecoder("utf-8").decode(await file.arrayBuffer())}); }
+    catch (e) { messages.push(`${path}：打不开这个文件。`); continue; }
+    if (!r.records.length) { if (!loose) messages.push(`${path}：这不是对局数据文件，里面没有记录。要找的文件名以 GameData_ 开头。`); continue; }
+    if (!r.records.some(x => x[0] === "LOAD" || x[0] === "CONT")) { messages.push(`${path}：文件不完整，缺少开头，没法读。请重新复制一份完整的。`); continue; }
+    found++;
+    r.size = file.size;
+    for (let i = 2; state.files.some(f => f.path === r.path); i++) r.path = `${path}（第 ${i} 份）`;   // two people's files can have one name
+    state.files.push(r);
+    await new Promise(r2 => setTimeout(r2, 0));
+  }
+  if (!found && !messages.length) messages.push("这个文件夹里没有对局数据文件。要找的文件名以 GameData_ 开头。");
+  rebuild(messages);
+}
+async function walk(entry, prefix, out) {
+  if (entry.isFile) await new Promise(r => entry.file(f => { out.push({file: f, loose: prefix !== ""}); r(); }, r));
+  else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    for (;;) {
+      const part = await new Promise(r => reader.readEntries(r, () => r([])));
+      if (!part.length) break;
+      for (const e of part) await walk(e, prefix + entry.name + "/", out);
+    }
+  }
+}
+const say = text => { state.messages = [...state.messages, text]; render(); };
+const busy = p => p.catch(e => { console.error(e); state.messages = ["读取时出错了：" + (e && e.message)]; render(); });
+const fromInput = e => { const l = [...e.target.files].map(f => ({file: f, loose: !!f.webkitRelativePath})); e.target.value = ""; if (l.length) busy(add(l)); };
+$("pick").addEventListener("click", () => $("files").click());
+$("pickdir").addEventListener("click", () => $("dir").click());
+$("files").addEventListener("change", fromInput);
+$("dir").addEventListener("change", fromInput);
+$("clear").addEventListener("click", () => { state.files = []; state.separate = false; rebuild(); });
+$("theme").addEventListener("click", () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+});
+addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
+addEventListener("drop", e => {
+  e.preventDefault(); $("drop").classList.remove("over");
+  // Everything is taken from the event right here: it is empty after the first await. Files come from getAsFile(),
+  // because on a page opened from disk (file://) the browser refuses entry.file(); only folders need the entry.
+  const list = [], folders = [];
+  for (const i of e.dataTransfer.items) {
+    if (i.kind !== "file") continue;
+    const entry = i.webkitGetAsEntry && i.webkitGetAsEntry(), file = i.getAsFile();
+    if (entry && entry.isDirectory) folders.push(entry);
+    else if (file) list.push({file});
+  }
+  busy((async () => {
+    const before = list.length;
+    for (const x of folders) await walk(x, "", list);
+    if (list.length) await add(list);
+    if (folders.length && list.length === before) say("文件夹拖不进来，请点“选择文件夹”按钮，或者直接拖里面的文件。");
+    else if (!list.length) say("没有收到文件。请从文件夹窗口里拖 GameData_ 开头的文件，或者点“选择文件”按钮。");
+  })());
+});
+render();
+</script>
+</body>
+</html>
